@@ -1,0 +1,86 @@
+# RinGo2
+![Python](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
+## 概要
+
+RinGo2はコンピュータ囲碁のプロジェクトで、 Apple Silicon 上で強い囲碁プログラムを目指します。
+個人の学習用途でもあるため、まず人間が Python で実装します。その後 Apple Silicon の性能をフルに活かすためにエージェントがC++に移植します。
+
+## 現状
+- UCT-MCTSの実装を終えました。(v0.1-uct) 9路・sims=100 で random に 19/20（95%、95%信頼区間 76.4–99.1%）
+
+## インストール
+リポジトリのルートから `python/` に移動し、依存関係をインストールします。
+
+```sh
+# uvが入っていない場合のみ実行
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+cd python
+uv sync
+```
+
+## 使い方
+
+以下のコマンドは `python/` ディレクトリで実行します。
+
+### プレイヤー同士を対局させる (`ringo match`)
+
+9路盤で、1手あたり20回シミュレーションするUCT-MCTSとランダムプレイヤーを2局対戦させます。AとBは黒白を交互に担当し、最後にAの勝率が表示されます。
+
+```sh
+uv run ringo match --a mcts:sims=20 --b random --size 9 --games 2 --seed 42
+```
+
+### GTPエンジンを起動する (`ringo gtp`)
+
+GTPエンジンを起動すると、標準入力からコマンドを受け付けます。次の例では、`play b D4` で黒をD4に打ち、`genmove w` でエンジンに白の手を打たせます。`quit` で終了します。
+
+```sh
+uv run ringo gtp --player mcts:sims=200 --size 9 --seed 42 <<'EOF'
+play b D4
+genmove w
+quit
+EOF
+```
+
+## 構成
+
+```text
+.
+├── .github/
+│   └── workflows/
+├── cpp/  # C++での実装（未実装）
+└── python/  # Python実装
+    ├── src/
+    │   └── ringo/
+    │       ├── core/  # 盤やスコアなど囲碁に関する実装
+    │       ├── engine/  # 探索やGTPエンジンの実装
+    │       ├── model/  # ニューラルネットワークの実装
+    │       └── train/  # ニューラルネットワークの学習の実装
+    └── tests/
+        ├── core/
+        ├── engine/
+        ├── model/
+        └── train/
+```
+
+## 開発
+
+`python/` ディレクトリで、CIと同じチェックを実行できます。
+
+```sh
+uv sync --locked            # ロックファイルに従って依存関係をインストール
+uv run ruff check           # リント
+uv run ruff format --check  # フォーマットの確認
+uv run ty check             # 型チェック
+uv run pytest               # テストスイートの実行
+```
+
+## ロードマップ
+- UCTからPUCTに実装を変更
+- ニューラルネットワークを用いた設計に変更
+
+各段階の最後にC++に移植します。
