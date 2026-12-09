@@ -1,0 +1,164 @@
+"""プレイヤー同士の対局と勝率の集計。"""
+
+import math
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from ringo.core.board import BLACK, Board
+from ringo.core.scoring import score
+from ringo.engine.player import Player
+
+
+@dataclass(frozen=True)
+class GameRecord:
+    """1局の結果。
+
+    Attributes:
+        a_is_black: A が黒か。
+        score: 黒から見た差。正なら黒勝ち。
+        moves: 手数 (パスを含む)。
+        seconds: 対局時間。
+    """
+
+    a_is_black: bool
+    score: float
+    moves: int
+    seconds: float
+
+    @property
+    def a_wins(self) -> bool:
+        """A が勝ったか。"""
+        return (self.score > 0) == self.a_is_black
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    """対戦全体の結果。
+
+    Attributes:
+        records: 各局の結果。
+    """
+
+    records: tuple[GameRecord, ...]
+
+    @property
+    def games(self) -> int:
+        """局数。"""
+        return len(self.records)
+
+    @property
+    def wins(self) -> int:
+        """A の勝ち数。"""
+        return sum(r.a_wins for r in self.records)
+
+    def wins_as(self, black: bool) -> tuple[int, int]:
+        """A が指定した色で打った局の勝ち数と局数。
+
+        Args:
+            black: 黒なら ``True``。
+
+        Returns:
+            ``(勝ち数, 局数)``。
+        """
+        games = [r for r in self.records if r.a_is_black == black]
+        return sum(r.a_wins for r in games), len(games)
+
+
+def play_game(black: Player, white: Player, size: int, komi: float) -> tuple[float, int]:
+    """1局打つ。
+
+    各プレイヤーには盤面の複製を渡す。
+
+    Args:
+        black: 黒のプレイヤー。
+        white: 白のプレイヤー。
+        size: 路数。
+        komi: コミ。
+
+    Returns:
+        ``(黒から見た差, 手数)``。
+
+    Raises:
+        ValueError: プレイヤーが非合法手を返した。
+    """
+    board = Board(size)
+    while not board.is_game_over():
+        player = black if board.to_play == BLACK else white
+        move = player.genmove(board.copy())
+        if not board.is_legal(move):
+            raise ValueError(f"{type(player).__name__} played illegal move {move}")
+        board.play(move)
+    return score(board, komi), board.move_number
+
+
+def run_match(
+    a: Player,
+    b: Player,
+    games: int,
+    size: int,
+    komi: float,
+    on_game: Callable[[int, GameRecord], None] | None = None,
+) -> MatchResult:
+    """A と B を色を交互に入れ替えて対局させる。
+
+    偶数局目 (0 始まり) は A が黒。
+
+    Args:
+        a: プレイヤー A。
+        b: プレイヤー B。
+        games: 局数。
+        size: 路数。
+        komi: コミ。
+        on_game: 各局の後に ``(局番号, 結果)`` で呼ぶ。
+
+    Returns:
+        対戦結果。
+    """
+    records: list[GameRecord] = []
+    for i in range(games):
+        a_is_black = i % 2 == 0
+        black, white = (a, b) if a_is_black else (b, a)
+        start = time.perf_counter()
+        diff, moves = play_game(black, white, size, komi)
+        record = GameRecord(a_is_black, diff, moves, time.perf_counter() - start)
+        records.append(record)
+        if on_game is not None:
+            on_game(i, record)
+    return MatchResult(tuple(records))
+
+
+def wilson_interval(wins: int, games: int, z: float = 1.96) -> tuple[float, float]:
+    """勝率の Wilson 信頼区間。
+
+    Args:
+        wins: 勝ち数。
+        games: 局数。
+        z: 標準正規分布の分位点。既定は 95%。
+
+    Returns:
+        ``(下限, 上限)``。``games`` が 0 なら ``(0.0, 1.0)``。
+    """
+    if games == 0:
+        return 0.0, 1.0
+    p = wins / games
+    denom = 1 + z * z / games
+    center = (p + z * z / (2 * games)) / denom
+    half = z * math.sqrt(p * (1 - p) / games + z * z / (4 * games * games)) / denom
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+def elo_diff(win_rate: float) -> float:
+    """勝率に対応する Elo 差。
+
+    Args:
+        win_rate: 勝率。
+
+    Returns:
+        Elo 差。勝率 0 なら ``-inf``、1 なら ``inf``。
+    """
+    if win_rate <= 0:
+        return -math.inf
+    if win_rate >= 1:
+        return math.inf
+    return -400 * math.log10(1 / win_rate - 1)

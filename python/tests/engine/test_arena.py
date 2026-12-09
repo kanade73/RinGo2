@@ -1,0 +1,165 @@
+import math
+import subprocess
+import sys
+
+import pytest
+
+from ringo.cli import make_player
+from ringo.core.board import PASS, Board
+from ringo.engine.arena import (
+    GameRecord,
+    MatchResult,
+    elo_diff,
+    play_game,
+    run_match,
+    wilson_interval,
+)
+from ringo.engine.player import MCTSPlayer, Player, RandomPlayer
+
+
+class PassPlayer(Player):
+    def genmove(self, board: Board) -> int:
+        return PASS
+
+
+class IllegalPlayer(Player):
+    def genmove(self, board: Board) -> int:
+        return board.positions[0] - 1  # 盤外
+
+
+class MutatingPlayer(Player):
+    def genmove(self, board: Board) -> int:
+        board.play(PASS)
+        board.play(PASS)
+        return PASS
+
+
+# --- play_game ---
+
+
+def test_two_passes_end_game_with_komi_only() -> None:
+    diff, moves = play_game(PassPlayer(), PassPlayer(), size=5, komi=7.5)
+    assert diff == -7.5
+    assert moves == 2
+
+
+def test_random_game_finishes() -> None:
+    diff, moves = play_game(RandomPlayer(0), RandomPlayer(1), size=5, komi=0.5)
+    assert diff != 0
+    assert 0 < moves <= Board(5).max_moves
+
+
+def test_illegal_move_raises() -> None:
+    with pytest.raises(ValueError, match="IllegalPlayer"):
+        play_game(IllegalPlayer(), PassPlayer(), size=5, komi=7.5)
+
+
+def test_player_gets_copy_of_board() -> None:
+    diff, moves = play_game(MutatingPlayer(), PassPlayer(), size=5, komi=7.5)
+    assert moves == 2
+    assert diff == -7.5
+
+
+# --- run_match ---
+
+
+def test_colors_alternate_starting_with_a_black() -> None:
+    result = run_match(PassPlayer(), PassPlayer(), games=4, size=5, komi=7.5)
+    assert [r.a_is_black for r in result.records] == [True, False, True, False]
+
+
+def test_a_wins_only_as_white_when_both_pass() -> None:
+    result = run_match(PassPlayer(), PassPlayer(), games=4, size=5, komi=7.5)
+    assert result.wins == 2
+    assert result.wins_as(black=True) == (0, 2)
+    assert result.wins_as(black=False) == (2, 2)
+
+
+def test_on_game_called_per_game() -> None:
+    seen: list[int] = []
+    run_match(PassPlayer(), PassPlayer(), 3, 5, 7.5, on_game=lambda i, _: seen.append(i))
+    assert seen == [0, 1, 2]
+
+
+@pytest.mark.parametrize(
+    ("a_is_black", "score", "a_wins"),
+    [(True, 1.5, True), (True, -1.5, False), (False, 1.5, False), (False, -1.5, True)],
+)
+def test_a_wins(a_is_black: bool, score: float, a_wins: bool) -> None:
+    assert GameRecord(a_is_black, score, 10, 0.0).a_wins is a_wins
+
+
+def test_empty_match() -> None:
+    result = MatchResult(())
+    assert result.games == 0
+    assert result.wins == 0
+
+
+# --- statistics ---
+
+
+def test_wilson_known_value() -> None:
+    low, high = wilson_interval(5, 10)
+    assert low == pytest.approx(0.2366, abs=1e-4)
+    assert high == pytest.approx(0.7634, abs=1e-4)
+
+
+def test_wilson_all_wins_stays_below_one() -> None:
+    low, high = wilson_interval(10, 10)
+    assert 0.6 < low < 1.0
+    assert high == 1.0
+
+
+def test_wilson_no_games() -> None:
+    assert wilson_interval(0, 0) == (0.0, 1.0)
+
+
+def test_elo_diff() -> None:
+    assert elo_diff(0.5) == 0
+    assert elo_diff(0.75) == pytest.approx(190.85, abs=0.01)
+    assert elo_diff(0.25) == pytest.approx(-190.85, abs=0.01)
+    assert elo_diff(0.0) == -math.inf
+    assert elo_diff(1.0) == math.inf
+
+
+# --- make_player ---
+
+
+def test_make_random_player() -> None:
+    assert isinstance(make_player("random", 0, 7.5), RandomPlayer)
+
+
+def test_make_mcts_player_with_options() -> None:
+    player = make_player("mcts:sims=50,c=0.8", 0, 6.5)
+    assert isinstance(player, MCTSPlayer)
+    assert player.num_simulations == 50
+    assert player.c == 0.8
+    assert player.komi == 6.5
+
+
+@pytest.mark.parametrize("spec", ["alphago", "mcts:depth=3", "random:sims=5", "mcts:sims"])
+def test_make_player_rejects_bad_spec(spec: str) -> None:
+    with pytest.raises(ValueError, match=r"unknown|key=value"):
+        make_player(spec, 0, 7.5)
+
+
+# --- end to end ---
+
+
+@pytest.mark.e2e
+def test_cli_match() -> None:
+    result = subprocess.run(
+        [
+            *(sys.executable, "-m", "ringo.cli", "match"),
+            *("--a", "mcts:sims=5", "--b", "random"),
+            *("--games", "2", "--size", "5", "--seed", "0"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=True,
+    )
+    lines = result.stdout.splitlines()
+    assert lines[0].startswith("game   1/2  A=B")
+    assert lines[1].startswith("game   2/2  A=W")
+    assert any(line.startswith("A wins ") for line in lines)
