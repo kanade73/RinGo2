@@ -65,16 +65,19 @@ class MatchResult:
         return sum(r.a_wins for r in games), len(games)
 
 
-def play_game(black: Player, white: Player, size: int, komi: float) -> tuple[float, int]:
+def play_game(
+    black: Player, white: Player, size: int, komi: float, max_moves: int | None = None
+) -> tuple[float, int]:
     """1局打つ。
 
-    各プレイヤーには盤面の複製を渡す。
+    各プレイヤーには盤面の複製を渡す。2連続パスか ``max_moves`` 手で終える。
 
     Args:
         black: 黒のプレイヤー。
         white: 白のプレイヤー。
         size: 路数。
         komi: コミ。
+        max_moves: 手数の上限 (パスを含む)。``None`` なら ``size * size * 2``。
 
     Returns:
         ``(黒から見た差, 手数)``。
@@ -82,10 +85,11 @@ def play_game(black: Player, white: Player, size: int, komi: float) -> tuple[flo
     Raises:
         ValueError: プレイヤーが非合法手を返した。
     """
+    limit = size * size * 2 if max_moves is None else max_moves
     board = Board(size)
-    while not board.is_game_over():
+    while not board.is_game_over() and board.move_number < limit:
         player = black if board.to_play == BLACK else white
-        move = player.genmove(board.copy())
+        move = player.genmove(board.copy(), komi)
         if not board.is_legal(move):
             raise ValueError(f"{type(player).__name__} played illegal move {move}")
         board.play(move)
@@ -99,6 +103,7 @@ def run_match(
     size: int,
     komi: float,
     on_game: Callable[[int, GameRecord], None] | None = None,
+    max_moves: int | None = None,
 ) -> MatchResult:
     """A と B を色を交互に入れ替えて対局させる。
 
@@ -111,6 +116,7 @@ def run_match(
         size: 路数。
         komi: コミ。
         on_game: 各局の後に ``(局番号, 結果)`` で呼ぶ。
+        max_moves: 1局の手数の上限。``play_game`` に渡す。
 
     Returns:
         対戦結果。
@@ -120,7 +126,7 @@ def run_match(
         a_is_black = i % 2 == 0
         black, white = (a, b) if a_is_black else (b, a)
         start = time.perf_counter()
-        diff, moves = play_game(black, white, size, komi)
+        diff, moves = play_game(black, white, size, komi, max_moves)
         record = GameRecord(a_is_black, diff, moves, time.perf_counter() - start)
         records.append(record)
         if on_game is not None:

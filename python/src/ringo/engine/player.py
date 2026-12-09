@@ -2,6 +2,7 @@
 
 import random
 from abc import ABC, abstractmethod
+from typing import override
 
 from ringo.core.board import BLACK, PASS, Board, opponent
 from ringo.engine.mcts import Node, backup, expand, is_eye, rollout, select_child
@@ -11,11 +12,12 @@ class Player(ABC):
     """局面から次の一手を返すもの。"""
 
     @abstractmethod
-    def genmove(self, board: Board) -> int:
+    def genmove(self, board: Board, komi: float) -> int:
         """``board.to_play`` の着手を返す。
 
         Args:
             board: 局面。変更してはならない。
+            komi: 対局のコミ。
 
         Returns:
             合法な pos または ``PASS``。
@@ -38,11 +40,13 @@ class RandomPlayer(Player):
         """
         self.rng = random.Random(seed)
 
-    def genmove(self, board: Board) -> int:
+    @override
+    def genmove(self, board: Board, komi: float) -> int:
         """ランダムな合法手を返す。
 
         Args:
             board: 局面。
+            komi: 使わない。
 
         Returns:
             pos。パスと自分の眼以外に合法手がなければ ``PASS``。
@@ -59,7 +63,6 @@ class MCTSPlayer(Player):
         self,
         num_simulations: int = 1000,
         c: float = 1.4,
-        komi: float = 7.5,
         seed: int | None = None,
     ) -> None:
         """プレイヤーを作る。
@@ -67,19 +70,19 @@ class MCTSPlayer(Player):
         Args:
             num_simulations: シミュレーション回数
             c: UCTの計算に使用する定数。
-            komi: コミ。9路想定なのでデフォルト7.5
             seed: 乱数のシード。
         """
         self.num_simulations = num_simulations
         self.c = c
-        self.komi = komi
         self.rng = random.Random(seed)
 
-    def genmove(self, board: Board) -> int:
+    @override
+    def genmove(self, board: Board, komi: float) -> int:
         """MCTSで選んだ手を返す。
 
         Args:
             board: 局面。
+            komi: 対局のコミ。勝敗の判定に使う。
 
         Returns:
             pos。パスもある。
@@ -114,8 +117,8 @@ class MCTSPlayer(Player):
                 expand(current, board_copied)
             color = opponent(board_copied.to_play)
             if color == BLACK:
-                value = rollout(board_copied, self.komi, self.rng)
+                value = rollout(board_copied, komi, self.rng)
             else:
-                value = -rollout(board_copied, self.komi, self.rng)
+                value = -rollout(board_copied, komi, self.rng)
             backup(current, value)
         return max_visits_node(root).move

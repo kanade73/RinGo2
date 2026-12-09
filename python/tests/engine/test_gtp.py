@@ -13,8 +13,22 @@ class FixedPlayer(Player):
     def __init__(self, move: int) -> None:
         self.move = move
 
-    def genmove(self, board: Board) -> int:
+    def genmove(self, board: Board, komi: float) -> int:
         return self.move
+
+
+class CrashingPlayer(Player):
+    def genmove(self, board: Board, komi: float) -> int:
+        raise AssertionError("boom")
+
+
+class KomiRecorder(Player):
+    def __init__(self) -> None:
+        self.seen: list[float] = []
+
+    def genmove(self, board: Board, komi: float) -> int:
+        self.seen.append(komi)
+        return PASS
 
 
 @pytest.fixture
@@ -131,6 +145,20 @@ def test_genmove_rejects_illegal_engine_move() -> None:
     engine = GtpEngine(FixedPlayer(0), size=9)
     assert send(engine, "genmove b").startswith("? engine generated illegal move")
     assert engine.history == []
+
+
+def test_unexpected_exception_becomes_error_response() -> None:
+    engine = GtpEngine(CrashingPlayer(), size=9)
+    assert send(engine, "genmove b") == "? internal error: AssertionError\n\n"
+    assert send(engine, "name") == "= RinGo\n\n"
+
+
+def test_komi_command_reaches_player() -> None:
+    player = KomiRecorder()
+    engine = GtpEngine(player, size=9)
+    send(engine, "komi 0.5")
+    send(engine, "genmove b")
+    assert player.seen == [0.5]
 
 
 def test_undo(engine: GtpEngine) -> None:

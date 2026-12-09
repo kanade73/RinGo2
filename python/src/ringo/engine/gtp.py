@@ -7,6 +7,7 @@ Attributes:
 """
 
 import sys
+import traceback
 from collections.abc import Callable
 from typing import TextIO
 
@@ -160,6 +161,8 @@ class GtpEngine:
     def handle(self, line: str) -> str | None:
         """入力1行を処理する。
 
+        想定外の例外はエラー応答にし、内容を標準エラー出力に書く。
+
         Args:
             line: 入力行。
 
@@ -183,6 +186,9 @@ class GtpEngine:
             result = handler(args)
         except GtpError as e:
             return f"?{cmd_id} {e}\n\n"
+        except Exception as e:
+            traceback.print_exc(file=sys.stderr)
+            return f"?{cmd_id} internal error: {type(e).__name__}\n\n"
         return f"={cmd_id} {result}".rstrip(" ") + "\n\n"
 
     def run(self, stdin: TextIO = sys.stdin, stdout: TextIO = sys.stdout) -> None:
@@ -256,7 +262,7 @@ class GtpEngine:
         if position.to_play != color:
             position.to_play = color
             position.ko = None
-        move = self.player.genmove(position)
+        move = self.player.genmove(position, self.komi)
         if not self.board.is_legal(move, color):
             raise GtpError(f"engine generated illegal move {format_vertex(self.board, move)}")
         self._play(move, color)

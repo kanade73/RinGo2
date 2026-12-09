@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from ringo.cli import make_player
+from ringo.cli import main, make_player
 from ringo.core.board import PASS, Board
 from ringo.engine.arena import (
     GameRecord,
@@ -18,17 +18,17 @@ from ringo.engine.player import MCTSPlayer, Player, RandomPlayer
 
 
 class PassPlayer(Player):
-    def genmove(self, board: Board) -> int:
+    def genmove(self, board: Board, komi: float) -> int:
         return PASS
 
 
 class IllegalPlayer(Player):
-    def genmove(self, board: Board) -> int:
+    def genmove(self, board: Board, komi: float) -> int:
         return board.positions[0] - 1  # 盤外
 
 
 class MutatingPlayer(Player):
-    def genmove(self, board: Board) -> int:
+    def genmove(self, board: Board, komi: float) -> int:
         board.play(PASS)
         board.play(PASS)
         return PASS
@@ -46,7 +46,7 @@ def test_two_passes_end_game_with_komi_only() -> None:
 def test_random_game_finishes() -> None:
     diff, moves = play_game(RandomPlayer(0), RandomPlayer(1), size=5, komi=0.5)
     assert diff != 0
-    assert 0 < moves <= Board(5).max_moves
+    assert 0 < moves <= 5 * 5 * 2
 
 
 def test_illegal_move_raises() -> None:
@@ -58,6 +58,32 @@ def test_player_gets_copy_of_board() -> None:
     diff, moves = play_game(MutatingPlayer(), PassPlayer(), size=5, komi=7.5)
     assert moves == 2
     assert diff == -7.5
+
+
+class KomiRecorder(Player):
+    def __init__(self) -> None:
+        self.seen: list[float] = []
+
+    def genmove(self, board: Board, komi: float) -> int:
+        self.seen.append(komi)
+        return PASS
+
+
+class StonePlayer(Player):
+    def genmove(self, board: Board, komi: float) -> int:
+        moves = [m for m in board.legal_moves() if m != PASS]
+        return moves[0] if moves else PASS
+
+
+def test_players_receive_komi() -> None:
+    recorder = KomiRecorder()
+    play_game(recorder, PassPlayer(), size=5, komi=6.5)
+    assert recorder.seen == [6.5]
+
+
+def test_max_moves_stops_game() -> None:
+    _, moves = play_game(StonePlayer(), StonePlayer(), size=5, komi=0.5, max_moves=3)
+    assert moves == 3
 
 
 # --- run_match ---
@@ -126,21 +152,25 @@ def test_elo_diff() -> None:
 
 
 def test_make_random_player() -> None:
-    assert isinstance(make_player("random", 0, 7.5), RandomPlayer)
+    assert isinstance(make_player("random", 0), RandomPlayer)
 
 
 def test_make_mcts_player_with_options() -> None:
-    player = make_player("mcts:sims=50,c=0.8", 0, 6.5)
+    player = make_player("mcts:sims=50,c=0.8", 0)
     assert isinstance(player, MCTSPlayer)
     assert player.num_simulations == 50
     assert player.c == 0.8
-    assert player.komi == 6.5
+
+
+def test_cli_rejects_zero_games() -> None:
+    with pytest.raises(SystemExit):
+        main(["match", "--a", "random", "--b", "random", "--games", "0"])
 
 
 @pytest.mark.parametrize("spec", ["alphago", "mcts:depth=3", "random:sims=5", "mcts:sims"])
 def test_make_player_rejects_bad_spec(spec: str) -> None:
     with pytest.raises(ValueError, match=r"unknown|key=value"):
-        make_player(spec, 0, 7.5)
+        make_player(spec, 0)
 
 
 # --- end to end ---

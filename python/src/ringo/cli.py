@@ -7,7 +7,7 @@ from ringo.engine.gtp import GtpEngine
 from ringo.engine.player import MCTSPlayer, Player, RandomPlayer
 
 
-def make_player(spec: str, seed: int | None, komi: float) -> Player:
+def make_player(spec: str, seed: int | None) -> Player:
     """指定からプレイヤーを作る。
 
     指定は ``名前`` または ``名前:キー=値,キー=値``。
@@ -16,7 +16,6 @@ def make_player(spec: str, seed: int | None, komi: float) -> Player:
     Args:
         spec: プレイヤーの指定。
         seed: 乱数のシード。
-        komi: コミ。探索するプレイヤーが勝敗の判定に使う。
 
     Returns:
         プレイヤー。
@@ -39,7 +38,6 @@ def make_player(spec: str, seed: int | None, komi: float) -> Player:
         player = MCTSPlayer(
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.4)),
-            komi=komi,
             seed=seed,
         )
     else:
@@ -50,13 +48,34 @@ def make_player(spec: str, seed: int | None, komi: float) -> Player:
     return player
 
 
+def positive_int(text: str) -> int:
+    """1 以上の整数に変換する。
+
+    Args:
+        text: 文字列。
+
+    Returns:
+        整数。
+
+    Raises:
+        argparse.ArgumentTypeError: 整数でない、または 1 未満。
+    """
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid int: {text!r}") from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"must be >= 1, got {value}")
+    return value
+
+
 def cmd_gtp(args: argparse.Namespace) -> None:
     """GTP エンジンとして標準入出力で動く。
 
     Args:
         args: コマンドライン引数。
     """
-    player = make_player(args.player, args.seed, args.komi)
+    player = make_player(args.player, args.seed)
     GtpEngine(player, size=args.size, komi=args.komi).run()
 
 
@@ -67,8 +86,8 @@ def cmd_match(args: argparse.Namespace) -> None:
         args: コマンドライン引数。
     """
     seed_b = None if args.seed is None else args.seed + 1
-    a = make_player(args.a, args.seed, args.komi)
-    b = make_player(args.b, seed_b, args.komi)
+    a = make_player(args.a, args.seed)
+    b = make_player(args.b, seed_b)
 
     def report(i: int, record: GameRecord) -> None:
         color = "B" if record.a_is_black else "W"
@@ -79,7 +98,9 @@ def cmd_match(args: argparse.Namespace) -> None:
             flush=True,
         )
 
-    result = run_match(a, b, args.games, args.size, args.komi, on_game=report)
+    result = run_match(
+        a, b, args.games, args.size, args.komi, on_game=report, max_moves=args.max_moves
+    )
     rate = result.wins / result.games
     low, high = wilson_interval(result.wins, result.games)
     black_wins, black_games = result.wins_as(black=True)
@@ -110,10 +131,11 @@ def main(argv: list[str] | None = None) -> None:
     match = sub.add_parser("match", help="play A against B and report A's win rate")
     match.add_argument("--a", required=True, help="e.g. mcts:sims=200,c=1.4")
     match.add_argument("--b", required=True, help="e.g. random")
-    match.add_argument("--games", type=int, default=20)
+    match.add_argument("--games", type=positive_int, default=20)
     match.add_argument("--size", type=int, default=9)
     match.add_argument("--komi", type=float, default=7.5)
     match.add_argument("--seed", type=int, default=None)
+    match.add_argument("--max-moves", type=positive_int, default=None, help="default: size*size*2")
     match.set_defaults(func=cmd_match)
 
     args = parser.parse_args(argv)
