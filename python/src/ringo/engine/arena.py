@@ -167,4 +167,5 @@ def elo_diff(win_rate: float) -> float:
         return -math.inf
     if win_rate >= 1:
         return math.inf
-    return -400 * math.log10(1 / win_rate - 1)
+    # + 0.0 で負のゼロ(-0.0)を正のゼロにする
+    return -400 * math.log10(1 / win_rate - 1) + 0.0

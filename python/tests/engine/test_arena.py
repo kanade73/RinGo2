@@ -148,6 +148,12 @@ def test_elo_diff() -> None:
     assert elo_diff(1.0) == math.inf
 
 
+def test_elo_diff_even_is_positive_zero() -> None:
+    # -0.0 == 0 は True だが、書式化すると "-0" になる
+    assert math.copysign(1.0, elo_diff(0.5)) == 1.0
+    assert f"{elo_diff(0.5):+.0f}" == "+0"
+
+
 # --- make_player ---
 
 
