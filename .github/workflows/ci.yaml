@@ -1,0 +1,39 @@
+name: CI
+
+on:
+    push:
+        branches: [ main ]
+    pull_request:
+        branches: [ main ]
+
+defaults:
+    run:
+        working-directory: python
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v5
+
+            - name: Set up uv
+              uses: astral-sh/setup-uv@v6
+              with:
+                  enable-cache: true
+
+            - name: Install dependencies
+              run: uv sync --locked
+
+            - name: Run lint checks
+              run: uv run ruff check
+
+            - name: Run formatting checks
+              run: uv run ruff format --check
+
+            - name: Run type checks
+              run: uv run ty check
+
+            - name: Run tests
+              run: uv run pytest
