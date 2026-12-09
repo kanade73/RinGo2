@@ -1,5 +1,5 @@
 from ringo.core.board import BLACK, PASS, Board
-from ringo.engine.player import RandomPlayer
+from ringo.engine.player import MCTSPlayer, RandomPlayer
 
 
 def test_random_player_passes_instead_of_filling_own_eyes() -> None:
@@ -23,3 +23,38 @@ def test_random_player_returns_legal_move() -> None:
     move = RandomPlayer(0).genmove(board)
     assert move != PASS
     assert board.is_legal(move)
+
+
+def test_mcts_player_returns_legal_move() -> None:
+    """genmoveが合法手を返す。"""
+    board = Board(5)
+    player = MCTSPlayer(num_simulations=10, seed=42)
+    move = player.genmove(board)
+    assert board.is_legal(move)
+
+
+def test_mcts_player_does_not_change_original_board() -> None:
+    """genmoveが元の盤面を壊さない。"""
+    board = Board(5)
+    player = MCTSPlayer(num_simulations=10, seed=42)
+    board_before = board.copy()
+    player.genmove(board)
+    board_after = board.copy()
+    assert board_before.to_play == board_after.to_play
+    assert str(board_before) == str(board_after)
+
+
+def test_mcts_player_same_seed_gives_same_move() -> None:
+    """同じシードで同じ手になる。"""
+    board = Board(5)
+    player_1 = MCTSPlayer(num_simulations=10, seed=42)
+    player_2 = MCTSPlayer(num_simulations=10, seed=42)
+    assert player_1.genmove(board) == player_2.genmove(board)
+
+
+def test_mcts_player_captures_in_semeai() -> None:
+    """genmoveは人間には答えが明らかな手を選ぶ。攻め合いで、パスではなく取る手を選ぶ。"""
+    board = Board.from_str("""X X X X\nX O O .\nX O O X\nX X X X""")
+    player = MCTSPlayer(num_simulations=10, seed=42)
+    move = player.genmove(board)
+    assert move == board.xy_to_pos(3, 1)
