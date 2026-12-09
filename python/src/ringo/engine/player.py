@@ -72,13 +72,15 @@ class MCTSPlayer(Player):
             c: UCTの計算に使用する定数。
             seed: 乱数のシード。
         """
+        if num_simulations < 1:
+            raise ValueError("num_simulations must be at least 1")
         self.num_simulations = num_simulations
         self.c = c
         self.rng = random.Random(seed)
 
     @override
     def genmove(self, board: Board, komi: float) -> int:
-        """MCTSで選んだ手を返す。
+        """MCTSで選んだ手を返す。終局していればPASSを返す。
 
         Args:
             board: 局面。
@@ -87,6 +89,9 @@ class MCTSPlayer(Player):
         Returns:
             pos。パスもある。
         """
+        # 終局していたら探索せずにPASSを返す
+        if board.is_game_over():
+            return PASS
 
         def max_visits_node(root: Node) -> Node:
             """rootの子の中からvisitsが最大のものを返す。
