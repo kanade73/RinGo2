@@ -3,7 +3,7 @@
 盤面は外周に番兵 (``OFF_BOARD``) を1列置いた ``(size + 2) ** 2`` の1次元配列。
 座標 ``(x, y)`` は 0 始まり・左上原点で、``pos = (y + 1) * width + (x + 1)``。
 
-ルール: 自殺手は禁止。コウは単純コウのみ。``max_moves`` 手で終局。
+ルール: 自殺手は禁止。コウは単純コウのみ。2連続パスで終局。手数の上限は持たない。
 
 Attributes:
     Color: 色の型。
@@ -58,13 +58,11 @@ class Board:
         ko: ``to_play`` が打てないコウの点。なければ ``None``。
         passes: 連続パス数。
         move_number: 手数 (パスを含む)。
-        max_moves: 終局とする手数の上限。
     """
 
     __slots__ = (
         "cells",
         "ko",
-        "max_moves",
         "move_number",
         "passes",
         "positions",
@@ -96,7 +94,6 @@ class Board:
         self.ko: int | None = None
         self.passes = 0
         self.move_number = 0
-        self.max_moves = size * size * 2
 
     @classmethod
     def from_str(cls, text: str, to_play: Color = BLACK) -> Self:
@@ -143,7 +140,6 @@ class Board:
         new.ko = self.ko
         new.passes = self.passes
         new.move_number = self.move_number
-        new.max_moves = self.max_moves
         return new
 
     def xy_to_pos(self, x: int, y: int) -> int:
@@ -302,9 +298,9 @@ class Board:
         """終局したかを返す。
 
         Returns:
-            2連続パス、または手数が ``max_moves`` に達したら ``True``。
+            2連続パスなら ``True``。
         """
-        return self.passes >= 2 or self.move_number >= self.max_moves
+        return self.passes >= 2
 
     def __str__(self) -> str:
         """``from_str`` 形式の文字列を返す。"""

@@ -29,7 +29,6 @@ def test_invalid_size(size: int) -> None:
 def test_defaults() -> None:
     board = Board()
     assert board.size == 9
-    assert board.max_moves == 9 * 9 * 2
 
 
 @pytest.mark.parametrize(("x", "y"), [(9, 0), (0, 9), (-1, 0), (0, -1), (9, 9)])
@@ -277,14 +276,11 @@ def test_two_passes_end_game() -> None:
     assert board.is_game_over()
 
 
-def test_move_limit_ends_game() -> None:
+def test_move_count_does_not_end_game() -> None:
     board = Board(5)
-    board.max_moves = 4
-    for move in [board.xy_to_pos(0, 0), PASS, board.xy_to_pos(4, 4), PASS]:
-        assert not board.is_game_over()
-        board.play(move)
-    assert board.passes == 1
-    assert board.is_game_over()
+    board.move_number = 10**6
+    board.play(PASS)
+    assert not board.is_game_over()
 
 
 def test_legal_moves_includes_pass() -> None:
@@ -294,7 +290,6 @@ def test_legal_moves_includes_pass() -> None:
 def test_copy_preserves_state() -> None:
     board = Board.from_str(KO_SHAPE)
     board.play(board.xy_to_pos(2, 1))
-    board.max_moves = 7
     clone = board.copy()
     for attr in Board.__slots__:
         assert getattr(clone, attr) == getattr(board, attr), attr
@@ -333,7 +328,7 @@ def assert_invariants(board: Board) -> None:
 @given(size=st.integers(min_value=2, max_value=7), data=st.data())
 def test_random_games_keep_invariants(size: int, data: st.DataObject) -> None:
     board = Board(size)
-    while not board.is_game_over():
+    while not board.is_game_over() and board.move_number < size * size * 4:
         moves = board.legal_moves()
         before = board.copy()
         move = data.draw(st.sampled_from(moves))
