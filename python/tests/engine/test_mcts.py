@@ -268,10 +268,13 @@ def test_same_seed_gives_same_rollout_output(board: Board) -> None:
 
 
 def test_game_is_over_after_rollout(board: Board) -> None:
-    """±1.0を返し、盤面は終局している。"""
+    """±1.0を返し盤面が終局しているか、上限まで打った。"""
+    move_number_before = board.move_number
     result = rollout(board, 0.5, rng=random.Random(42))
     assert result in (1.0, -1.0)
-    assert board.is_game_over()
+    assert (
+        board.is_game_over() or board.move_number - move_number_before == 2 * board.size**2
+    )  # 上限まで打った
 
 
 def test_rollout_does_not_update_finished_board() -> None:

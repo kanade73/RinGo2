@@ -104,7 +104,7 @@ def is_eye(board: Board, pos: int, color: Color) -> bool:
 
 
 def rollout(board: Board, komi: float, rng: random.Random) -> float:
-    """boardの局面から終局するまでランダムに打ち進める。boardを変更する。
+    """boardの局面から終局するか上限で止まるまでランダムに打ち進める。boardを変更する。
 
     Args:
         board: その時の局面
@@ -114,7 +114,9 @@ def rollout(board: Board, komi: float, rng: random.Random) -> float:
     Returns:
         勝敗に応じて+1.0, -1.0を返す。(黒から見て)
     """
-    while not board.is_game_over():
+    for _ in range(2 * board.size**2):
+        if board.is_game_over():
+            break
         color = board.to_play
         move_available = [
             m
