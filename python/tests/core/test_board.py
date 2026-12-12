@@ -335,3 +335,42 @@ def test_random_games_keep_invariants(size: int, data: st.DataObject) -> None:
         board.play(move)
         assert before.cells != board.cells or move == PASS
         assert_invariants(board)
+
+
+# --- 行動番号 ---
+
+
+@pytest.mark.parametrize("size", [2, 5, 9, 19])
+def test_action_round_trip(size: int) -> None:
+    board = Board(size)
+    for action in range(board.num_actions):
+        assert board.pos_to_action(board.action_to_pos(action)) == action
+
+
+def test_action_layout() -> None:
+    board = Board(9)
+    assert board.num_actions == 82
+    assert board.pos_to_action(board.xy_to_pos(0, 0)) == 0
+    assert board.pos_to_action(board.xy_to_pos(8, 0)) == 8
+    assert board.pos_to_action(board.xy_to_pos(0, 1)) == 9
+    assert board.pos_to_action(board.xy_to_pos(8, 8)) == 80
+    assert board.pos_to_action(PASS) == 81
+    assert board.action_to_pos(81) == PASS
+
+
+def test_action_covers_every_point_once() -> None:
+    board = Board(5)
+    on_board = {board.action_to_pos(a) for a in range(board.num_actions - 1)}
+    assert on_board == set(board.positions)
+
+
+@pytest.mark.parametrize("action", [-1, 26])
+def test_action_to_pos_rejects_out_of_range(action: int) -> None:
+    with pytest.raises(ValueError, match="action"):
+        Board(5).action_to_pos(action)
+
+
+def test_pos_to_action_rejects_off_board() -> None:
+    board = Board(5)
+    with pytest.raises(ValueError, match="off"):
+        board.pos_to_action(0)  # 左上の番兵

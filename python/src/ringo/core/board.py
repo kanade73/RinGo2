@@ -2,6 +2,7 @@
 
 盤面は外周に番兵 (``OFF_BOARD``) を1列置いた ``(size + 2) ** 2`` の1次元配列。
 座標 ``(x, y)`` は 0 始まり・左上原点で、``pos = (y + 1) * width + (x + 1)``。
+行動番号は NN の policy と同じ並びの手の番号で、``action = y * size + x``、PASS は ``size * size``。
 
 ルール: 自殺手は禁止。コウは単純コウのみ。2連続パスで終局。手数の上限は持たない。
 
@@ -170,6 +171,48 @@ class Board:
         """
         row, col = divmod(pos, self.width)
         return col - 1, row - 1
+
+    @property
+    def num_actions(self) -> int:
+        """行動番号の数 (``size * size + 1``)。PASS を含む。"""
+        return self.size * self.size + 1
+
+    def pos_to_action(self, pos: int) -> int:
+        """pos を行動番号に変換する。
+
+        Args:
+            pos: 盤上の pos、または ``PASS``。
+
+        Returns:
+            行動番号。PASS なら ``size * size``。
+
+        Raises:
+            ValueError: 盤外の pos。
+        """
+        if pos == PASS:
+            return self.size * self.size
+        x, y = self.pos_to_xy(pos)
+        if not (0 <= x < self.size and 0 <= y < self.size):
+            raise ValueError(f"pos {pos} is off a {self.size}x{self.size} board")
+        return y * self.size + x
+
+    def action_to_pos(self, action: int) -> int:
+        """行動番号を pos に変換する。
+
+        Args:
+            action: 行動番号。
+
+        Returns:
+            pos。``size * size`` なら ``PASS``。
+
+        Raises:
+            ValueError: ``0`` 〜 ``size * size`` の範囲外。
+        """
+        if action == self.size * self.size:
+            return PASS
+        if not 0 <= action < self.size * self.size:
+            raise ValueError(f"action must be in [0, {self.size * self.size}], got {action}")
+        return self.positions[action]
 
     def neighbors(self, pos: int) -> tuple[int, int, int, int]:
         """上下左右の pos を返す。
