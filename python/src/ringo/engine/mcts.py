@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import random
 
-from ringo.core.board import EMPTY, OFF_BOARD, PASS, Board, Color
+from ringo.core.board import BLACK, EMPTY, OFF_BOARD, PASS, Board, Color, opponent
 from ringo.core.scoring import score
 
 
@@ -99,18 +99,40 @@ def puct_select(node: Node, c_puct: float) -> Node:
     return best_child
 
 
-def expand(node: Node, board: Board) -> None:
+def max_visits_node(root: Node) -> Node:
+    """rootの子の中からvisitsが最大のものを返す。
+
+    Args:
+        root: ルートノード。
+
+    Returns:
+        max_node: visitsが1番大きかったノード。
+    """
+    max_visits = -1
+    max_node = None
+    for child in root.children:
+        if child.visits > max_visits:
+            max_visits = child.visits
+            max_node = child
+    assert max_node is not None  # max_nodeはNoneではない
+    return max_node
+
+
+def expand(node: Node, board: Board, priors: list[float] | None = None) -> None:
     """boardの合法手(Passを含む)を全て子として追加する。
 
     boardはnodeの局面。終局した局面では呼ばない。
     Args:
         node: 親ノード
         board: その時の局面
+        priors: 長さ num_actions、添字は行動番号、省略すると全て 1.0
     """
+    if priors is None:
+        priors = [1.0] * board.num_actions
     assert not node.is_expanded()
     legal_moves = board.legal_moves()
     for move in legal_moves:
-        new_node = Node(move, parent=node)
+        new_node = Node(move, parent=node, prior=priors[board.pos_to_action(move)])
         node.children.append(new_node)
 
 
@@ -152,6 +174,19 @@ def rollout(board: Board, komi: float, rng: random.Random) -> float:
         move = rng.choice(move_available) if move_available else PASS
         board.play(move)
     return +1.0 if score(board, komi) > 0 else -1.0
+
+
+def black_to_mover(board: Board, black_value: float) -> float:
+    """黒から見た値を、葉に入る手を打った側から見た値にする。
+
+    Args:
+        board: 葉の局面。手番から打った側を求める。
+        black_value: 黒から見た値。
+
+    Returns:
+        葉に入る手を打った側から見た値。backup に渡す値。
+    """
+    return black_value if opponent(board.to_play) == BLACK else -black_value
 
 
 def backup(node: Node, value: float) -> None:

@@ -5,7 +5,19 @@ from abc import ABC, abstractmethod
 from typing import override
 
 from ringo.core.board import BLACK, PASS, Board, opponent
-from ringo.engine.mcts import Node, backup, expand, is_eye, rollout, select_child
+from ringo.core.scoring import score
+from ringo.engine.evaluator import Evaluator
+from ringo.engine.mcts import (
+    Node,
+    backup,
+    black_to_mover,
+    expand,
+    is_eye,
+    max_visits_node,
+    puct_select,
+    rollout,
+    select_child,
+)
 
 
 class Player(ABC):
@@ -93,24 +105,6 @@ class UCTPlayer(Player):
         if board.is_game_over():
             return PASS
 
-        def max_visits_node(root: Node) -> Node:
-            """rootの子の中からvisitsが最大のものを返す。
-
-            Args:
-                root: ルートノード。
-
-            Returns:
-                max_node: visitsが1番大きかったノード。
-            """
-            max_visits = -1
-            max_node = None
-            for child in root.children:
-                if child.visits > max_visits:
-                    max_visits = child.visits
-                    max_node = child
-            assert max_node is not None  # max_nodeはNoneではない
-            return max_node
-
         root = Node(PASS, None)
         for _ in range(self.num_simulations):
             current = root
@@ -125,5 +119,54 @@ class UCTPlayer(Player):
                 value = rollout(board_copied, komi, self.rng)
             else:
                 value = -rollout(board_copied, komi, self.rng)
+            backup(current, value)
+        return max_visits_node(root).move
+
+
+class MCTSPlayer(Player):
+    """PUCT の MCTS で手を返すプレイヤー。"""
+
+    def __init__(self, evaluator: Evaluator, num_simulations: int = 1000, c: float = 1.0) -> None:
+        """プレイヤーを作る。
+
+        Args:
+            evaluator: 評価器。
+            num_simulations: シミュレーション回数
+            c: PUCTの計算に使用する定数。
+        """
+        if num_simulations < 1:
+            raise ValueError("num_simulations must be at least 1")
+        self.evaluator = evaluator
+        self.num_simulations = num_simulations
+        self.c = c
+
+    @override
+    def genmove(self, board: Board, komi: float) -> int:
+        """MCTSで選んだ手を返す。終局していればPASSを返す。
+
+        Args:
+            board: 局面。
+            komi: 対局のコミ。勝敗の判定に使う。
+
+        Returns:
+            pos。パスもある。
+        """
+        # 終局していたら探索せずにPASSを返す
+        if board.is_game_over():
+            return PASS
+        root = Node(PASS, None)
+        for _ in range(self.num_simulations):
+            current = root
+            board_copied = board.copy()
+            while current.is_expanded():
+                current = puct_select(current, self.c)
+                board_copied.play(current.move)
+            if not board_copied.is_game_over():
+                priors, value = self.evaluator.evaluate(board_copied, komi)
+                expand(current, board_copied, priors)
+                value = -value
+            else:
+                black_value = 1.0 if score(board_copied, komi) > 0 else -1.0
+                value = black_to_mover(board_copied, black_value)
             backup(current, value)
         return max_visits_node(root).move

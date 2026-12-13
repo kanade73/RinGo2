@@ -1,7 +1,10 @@
+from typing import override
+
 import pytest
 
 from ringo.core.board import BLACK, PASS, Board
-from ringo.engine.player import RandomPlayer, UCTPlayer
+from ringo.engine.evaluator import DummyEvaluator, Evaluator
+from ringo.engine.player import MCTSPlayer, RandomPlayer, UCTPlayer
 
 
 def test_random_player_passes_instead_of_filling_own_eyes() -> None:
@@ -91,3 +94,70 @@ def test_uct_player_raise_value_error_when_num_simulations_is_zero() -> None:
     """num_simulations=0のときValueErrorになる。"""
     with pytest.raises(ValueError, match="num_simulations"):
         UCTPlayer(num_simulations=0)
+
+
+# --- MCTSPlayer ---
+
+
+@pytest.fixture
+def mcts_player() -> MCTSPlayer:
+    return MCTSPlayer(evaluator=DummyEvaluator(seed=42), num_simulations=3)
+
+
+def test_mcts_player_returns_legal_move(board: Board, mcts_player: MCTSPlayer) -> None:
+    """genmoveが合法手を返す。"""
+    board.play(board.xy_to_pos(0, 0))
+    legal_moves = board.legal_moves()
+    assert mcts_player.genmove(board, 7.5) in legal_moves
+
+
+def test_mcts_player_does_not_change_original_board(board: Board, mcts_player: MCTSPlayer) -> None:
+    """genmoveを呼んでも元の盤面と対局状態は変わらない。"""
+    board.play(board.xy_to_pos(1, 0))
+    board.play(PASS)
+    before = board.copy()
+    mcts_player.genmove(board, 7.5)
+    assert board.cells == before.cells
+    assert board.to_play == before.to_play
+    assert board.ko == before.ko
+    assert board.passes == before.passes
+    assert board.move_number == before.move_number
+
+
+def test_mcts_player_passes_when_game_is_over(board: Board, mcts_player: MCTSPlayer) -> None:
+    """終局後にgenmoveを呼ぶとPASSを返す。"""
+    board.play(PASS)
+    board.play(PASS)
+    assert mcts_player.genmove(board, 7.5) == PASS
+
+
+def test_mcts_player_rejects_zero_simulations() -> None:
+    """num_simulations=0のときValueErrorになる。"""
+    with pytest.raises(ValueError, match="num_simulations"):
+        MCTSPlayer(evaluator=DummyEvaluator(seed=42), num_simulations=0)
+
+
+def test_mcts_player_captures_in_semeai() -> None:
+    """攻め合いで相手の石を取る手を選ぶ。"""
+    board = Board.from_str("""X X X X\nX O O .\nX O O X\nX X X X""")
+    player = MCTSPlayer(
+        evaluator=DummyEvaluator(seed=42),
+        num_simulations=len(board.legal_moves()) * 3,
+    )
+    assert player.genmove(board, 7.5) == board.xy_to_pos(3, 1)
+
+
+def test_mcts_player_selects_move_with_high_prior(board: Board) -> None:
+    """評価器が特定の手に事前確率を集中させると、その手を選ぶ。"""
+    target = board.xy_to_pos(3, 1)
+
+    class TargetEvaluator(Evaluator):
+        @override
+        def evaluate(self, board: Board, komi: float) -> tuple[list[float], float]:
+            move = target if board.is_legal(target) else PASS
+            priors = [0.0] * board.num_actions
+            priors[board.pos_to_action(move)] = 1.0
+            return priors, 0.0
+
+    player = MCTSPlayer(evaluator=TargetEvaluator(), num_simulations=2)
+    assert player.genmove(board, 7.5) == target

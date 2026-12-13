@@ -3,7 +3,16 @@ import random
 import pytest
 
 from ringo.core.board import BLACK, PASS, WHITE, Board
-from ringo.engine.mcts import Node, backup, expand, is_eye, puct_select, rollout, select_child
+from ringo.engine.mcts import (
+    Node,
+    backup,
+    black_to_mover,
+    expand,
+    is_eye,
+    puct_select,
+    rollout,
+    select_child,
+)
 
 # --- Node ---
 
@@ -49,6 +58,16 @@ def expanded_root(board: Board) -> Node:
 def test_expand_creates_child_per_legal_move(expanded_root: Node, board: Board) -> None:
     """合法手ごとに子ノードを同じ順で作る。"""
     assert [child.move for child in expanded_root.children] == board.legal_moves()
+
+
+def test_expand_sets_prior_by_action(board: Board) -> None:
+    """パスを含む各子に、その手の行動番号に対応するpriorを設定する。"""
+    board.play(board.xy_to_pos(0, 0))
+    root = Node(PASS, None)
+    priors = [float(action) for action in range(board.num_actions)]
+    expand(root, board, priors=priors)
+    for child in root.children:
+        assert child.prior == priors[board.pos_to_action(child.move)]
 
 
 def test_expand_sets_parent(expanded_root: Node) -> None:
@@ -315,3 +334,18 @@ def test_rollout_does_not_update_finished_board() -> None:
     rollout(board_black_win, 0.5, random.Random(42))
     board_after = str(board_black_win)
     assert board_before == board_after
+
+
+# --- black_to_mover ---
+
+
+def test_black_to_mover_keeps_value_when_black_moved(board: Board) -> None:
+    """白番の局面は黒が打った後なので、黒から見た値のまま。"""
+    board.to_play = WHITE
+    assert black_to_mover(board, 1.0) == 1.0
+
+
+def test_black_to_mover_flips_value_when_white_moved(board: Board) -> None:
+    """黒番の局面は白が打った後なので、符号を反転する。"""
+    board.to_play = BLACK
+    assert black_to_mover(board, 1.0) == -1.0
