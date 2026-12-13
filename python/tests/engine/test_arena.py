@@ -1,4 +1,5 @@
 import math
+import random
 import subprocess
 import sys
 
@@ -14,7 +15,8 @@ from ringo.engine.arena import (
     run_match,
     wilson_interval,
 )
-from ringo.engine.player import Player, RandomPlayer, UCTPlayer
+from ringo.engine.evaluator import DummyEvaluator
+from ringo.engine.player import MCTSPlayer, Player, RandomPlayer, UCTPlayer
 
 
 class PassPlayer(Player):
@@ -168,12 +170,29 @@ def test_make_uct_player_with_options() -> None:
     assert player.c == 0.8
 
 
+def test_make_mcts_player_with_options() -> None:
+    player = make_player("mcts:sims=50,c=0.8", 0)
+    assert isinstance(player, MCTSPlayer)
+    assert isinstance(player.evaluator, DummyEvaluator)
+    assert player.num_simulations == 50
+    assert player.c == 0.8
+
+
+def test_make_mcts_player_passes_seed_to_evaluator() -> None:
+    player = make_player("mcts", 7)
+    assert isinstance(player, MCTSPlayer)
+    assert isinstance(player.evaluator, DummyEvaluator)
+    assert player.evaluator.rng.random() == random.Random(7).random()
+
+
 def test_cli_rejects_zero_games() -> None:
     with pytest.raises(SystemExit):
         main(["match", "--a", "random", "--b", "random", "--games", "0"])
 
 
-@pytest.mark.parametrize("spec", ["alphago", "uct:depth=3", "random:sims=5", "uct:sims"])
+@pytest.mark.parametrize(
+    "spec", ["alphago", "uct:depth=3", "random:sims=5", "uct:sims", "mcts:depth=3"]
+)
 def test_make_player_rejects_bad_spec(spec: str) -> None:
     with pytest.raises(ValueError, match=r"unknown|key=value"):
         make_player(spec, 0)
