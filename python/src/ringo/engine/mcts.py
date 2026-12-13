@@ -73,6 +73,32 @@ def select_child(node: Node, c: float) -> Node:
     return best_child
 
 
+def puct_select(node: Node, c_puct: float) -> Node:
+    """PUCTで最も良い手を選択する。
+
+    未訪問の子の Q は 0 とする。親の訪問数が 0 のときは 1 として扱う。
+    PUCT = Q(child) + c_puct * P(child) * sqrt(N(parent)) / (1 + N(child))
+
+    Args:
+        node: 親ノード。
+        c_puct: PUCTに使う定数。
+
+    Returns:
+        best_child: 評価値が最も高い子ノード。
+    """
+    best_child = None
+    best_puct = -math.inf
+    for child in node.children:
+        puct = child.q() + c_puct * child.prior * math.sqrt(max(node.visits, 1)) / (
+            1 + child.visits
+        )
+        if puct > best_puct:
+            best_puct = puct
+            best_child = child
+    assert best_child is not None  # 展開済みのノードにしか呼ばない
+    return best_child
+
+
 def expand(node: Node, board: Board) -> None:
     """boardの合法手(Passを含む)を全て子として追加する。
 

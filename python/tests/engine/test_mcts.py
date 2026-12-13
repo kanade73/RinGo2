@@ -3,7 +3,7 @@ import random
 import pytest
 
 from ringo.core.board import BLACK, PASS, WHITE, Board
-from ringo.engine.mcts import Node, backup, expand, is_eye, rollout, select_child
+from ringo.engine.mcts import Node, backup, expand, is_eye, puct_select, rollout, select_child
 
 # --- Node ---
 
@@ -122,6 +122,34 @@ def test_select_on_unexpanded_raises() -> None:
     node = Node(42, None)
     with pytest.raises(AssertionError):
         select_child(node, 1.4)
+
+
+# --- puct_select ---
+
+
+@pytest.mark.parametrize("target_index", [0, 1], ids=["first", "last"])
+def test_puct_select_uses_prior_when_parent_is_unvisited(target_index: int) -> None:
+    """親が未訪問でも、先頭・末尾のどちらにあってもP最大の子を選ぶ。"""
+    root = Node(PASS, None)
+    target = Node(42, root, prior=0.9)
+    root.children = [Node(43, root, prior=0.1)]
+    root.children.insert(target_index, target)
+
+    assert puct_select(root, c_puct=1) is target
+
+
+def test_puct_select_picks_max_q_when_c_puct_is_zero() -> None:
+    """c_puctが0なら、Pが小さくてもQ最大の子を選ぶ。"""
+    root = Node(PASS, None)
+    other = Node(42, root, prior=0.9)
+    target = Node(43, root, prior=0.1)
+    root.children = [other, target]
+    other.visits = target.visits = 2
+    other.value_sum = 0
+    target.value_sum = 1
+    root.visits = other.visits + target.visits
+
+    assert puct_select(root, c_puct=0) is target
 
 
 # --- backup ---
