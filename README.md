@@ -10,6 +10,7 @@ RinGo2はコンピュータ囲碁のプロジェクトで、 Apple Silicon 上�
 
 ## 現状
 - UCT-MCTSの実装を終えました。(v0.1-uct) 9路・sims=100 で random に 19/20（95%、95%信頼区間 76.4–99.1%）
+- NNなしのPUCT-MCTSの実装を終えました。(v0.2-puct) 9路・sims=100 で random に 19/20（95%、95%信頼区間 76.4–99.1%）、UCT に 12/20
 
 ## インストール
 リポジトリのルートから `python/` に移動し、依存関係をインストールします。
@@ -28,10 +29,10 @@ uv sync
 
 ### プレイヤー同士を対局させる (`ringo match`)
 
-9路盤で、1手あたり20回シミュレーションするUCT-MCTSとランダムプレイヤーを2局対戦させます。AとBは黒白を交互に担当し、最後にAの勝率が表示されます。
+9路盤で、1手あたり20回シミュレーションするPUCT-MCTSとランダムプレイヤーを2局対戦させます。AとBは黒白を交互に担当し、最後にAの勝率が表示されます。
 
 ```sh
-uv run ringo match --a uct:sims=20 --b random --size 9 --games 2 --seed 42
+uv run ringo match --a mcts:sims=20 --b random --size 9 --games 2 --seed 42
 ```
 
 ### GTPエンジンを起動する (`ringo gtp`)
@@ -39,7 +40,7 @@ uv run ringo match --a uct:sims=20 --b random --size 9 --games 2 --seed 42
 GTPエンジンを起動すると、標準入力からコマンドを受け付けます。次の例では、`play b D4` で黒をD4に打ち、`genmove w` でエンジンに白の手を打たせます。`quit` で終了します。
 
 ```sh
-uv run ringo gtp --player uct:sims=200 --size 9 --seed 42 <<'EOF'
+uv run ringo gtp --player mcts:sims=200 --size 9 --seed 42 <<'EOF'
 play b D4
 genmove w
 quit
@@ -80,7 +81,6 @@ uv run pytest               # テストスイートの実行
 ```
 
 ## ロードマップ
-- UCTからPUCTに実装を変更
 - ニューラルネットワークを用いた設計に変更
 
 各段階の最後にC++に移植します。
