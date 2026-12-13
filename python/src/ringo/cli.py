@@ -4,14 +4,14 @@ import argparse
 
 from ringo.engine.arena import GameRecord, elo_diff, run_match, wilson_interval
 from ringo.engine.gtp import GtpEngine
-from ringo.engine.player import MCTSPlayer, Player, RandomPlayer
+from ringo.engine.player import Player, RandomPlayer, UCTPlayer
 
 
 def make_player(spec: str, seed: int | None) -> Player:
     """指定からプレイヤーを作る。
 
     指定は ``名前`` または ``名前:キー=値,キー=値``。
-    例: ``random``、``mcts:sims=200,c=1.0``。
+    例: ``random``、``uct:sims=200,c=1.0``。
 
     Args:
         spec: プレイヤーの指定。
@@ -33,9 +33,9 @@ def make_player(spec: str, seed: int | None) -> Player:
     if name == "random":
         allowed: set[str] = set()
         player: Player = RandomPlayer(seed)
-    elif name == "mcts":
+    elif name == "uct":
         allowed = {"sims", "c"}
-        player = MCTSPlayer(
+        player = UCTPlayer(
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.4)),
             seed=seed,
@@ -122,14 +122,14 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     gtp = sub.add_parser("gtp", help="run as a GTP engine on stdin/stdout")
-    gtp.add_argument("--player", default="random", help="e.g. random, mcts:sims=200")
+    gtp.add_argument("--player", default="random", help="e.g. random, uct:sims=200")
     gtp.add_argument("--size", type=int, default=9)
     gtp.add_argument("--komi", type=float, default=7.5)
     gtp.add_argument("--seed", type=int, default=None)
     gtp.set_defaults(func=cmd_gtp)
 
     match = sub.add_parser("match", help="play A against B and report A's win rate")
-    match.add_argument("--a", required=True, help="e.g. mcts:sims=200,c=1.4")
+    match.add_argument("--a", required=True, help="e.g. uct:sims=200,c=1.4")
     match.add_argument("--b", required=True, help="e.g. random")
     match.add_argument("--games", type=positive_int, default=20)
     match.add_argument("--size", type=int, default=9)

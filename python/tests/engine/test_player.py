@@ -1,7 +1,7 @@
 import pytest
 
 from ringo.core.board import BLACK, PASS, Board
-from ringo.engine.player import MCTSPlayer, RandomPlayer
+from ringo.engine.player import RandomPlayer, UCTPlayer
 
 
 def test_random_player_passes_instead_of_filling_own_eyes() -> None:
@@ -27,7 +27,7 @@ def test_random_player_returns_legal_move() -> None:
     assert board.is_legal(move)
 
 
-# --- MCTSPlayer ---
+# --- UCTPlayer ---
 
 
 @pytest.fixture
@@ -36,17 +36,17 @@ def board() -> Board:
 
 
 @pytest.fixture
-def player(board: Board) -> MCTSPlayer:
-    return MCTSPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
+def player(board: Board) -> UCTPlayer:
+    return UCTPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
 
 
-def test_mcts_player_returns_legal_move(board: Board, player: MCTSPlayer) -> None:
+def test_uct_player_returns_legal_move(board: Board, player: UCTPlayer) -> None:
     """genmoveが合法手を返す。"""
     move = player.genmove(board, 7.5)
     assert board.is_legal(move)
 
 
-def test_mcts_player_does_not_change_original_board(board: Board, player: MCTSPlayer) -> None:
+def test_uct_player_does_not_change_original_board(board: Board, player: UCTPlayer) -> None:
     """genmoveが元の盤面を壊さない。"""
     board_before = board.copy()
     player.genmove(board, 7.5)
@@ -55,31 +55,31 @@ def test_mcts_player_does_not_change_original_board(board: Board, player: MCTSPl
     assert str(board_before) == str(board_after)
 
 
-def test_mcts_player_same_seed_gives_same_move(board: Board) -> None:
+def test_uct_player_same_seed_gives_same_move(board: Board) -> None:
     """同じシードで同じ手になる。"""
-    player_1 = MCTSPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
-    player_2 = MCTSPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
+    player_1 = UCTPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
+    player_2 = UCTPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
     assert player_1.genmove(board, 7.5) == player_2.genmove(board, 7.5)
 
 
-def test_mcts_player_different_seed_gives_different_move(board: Board) -> None:
+def test_uct_player_different_seed_gives_different_move(board: Board) -> None:
     """逆に違うシードでは違う手を選ぶこともある。"""
     outputs: set[int] = set()
     for seed in range(1, 21):
-        player = MCTSPlayer(num_simulations=len(board.legal_moves()) * 3, seed=seed)
+        player = UCTPlayer(num_simulations=len(board.legal_moves()) * 3, seed=seed)
         outputs.add(player.genmove(board, 7.5))
     assert len(outputs) >= 2
 
 
-def test_mcts_player_captures_in_semeai() -> None:
+def test_uct_player_captures_in_semeai() -> None:
     """genmoveは人間には答えが明らかな手を選ぶ。攻め合いで、パスではなく取る手を選ぶ。"""
     board = Board.from_str("""X X X X\nX O O .\nX O O X\nX X X X""")
-    player = MCTSPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
+    player = UCTPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
     move = player.genmove(board, 7.5)
     assert move == board.xy_to_pos(3, 1)
 
 
-def test_mcts_player_return_pass_when_game_is_over(board: Board, player: MCTSPlayer) -> None:
+def test_uct_player_return_pass_when_game_is_over(board: Board, player: UCTPlayer) -> None:
     """終局後にgenmoveを呼ぶとPASSを返す。"""
     board.play(PASS)
     board.play(PASS)
@@ -87,7 +87,7 @@ def test_mcts_player_return_pass_when_game_is_over(board: Board, player: MCTSPla
     assert player.genmove(board, 7.5) == PASS  # PASSを選ぶ
 
 
-def test_mcts_player_raise_value_error_when_num_simulations_is_zero() -> None:
+def test_uct_player_raise_value_error_when_num_simulations_is_zero() -> None:
     """num_simulations=0のときValueErrorになる。"""
     with pytest.raises(ValueError, match="num_simulations"):
-        MCTSPlayer(num_simulations=0)
+        UCTPlayer(num_simulations=0)

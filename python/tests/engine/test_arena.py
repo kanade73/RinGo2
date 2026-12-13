@@ -14,7 +14,7 @@ from ringo.engine.arena import (
     run_match,
     wilson_interval,
 )
-from ringo.engine.player import MCTSPlayer, Player, RandomPlayer
+from ringo.engine.player import Player, RandomPlayer, UCTPlayer
 
 
 class PassPlayer(Player):
@@ -161,9 +161,9 @@ def test_make_random_player() -> None:
     assert isinstance(make_player("random", 0), RandomPlayer)
 
 
-def test_make_mcts_player_with_options() -> None:
-    player = make_player("mcts:sims=50,c=0.8", 0)
-    assert isinstance(player, MCTSPlayer)
+def test_make_uct_player_with_options() -> None:
+    player = make_player("uct:sims=50,c=0.8", 0)
+    assert isinstance(player, UCTPlayer)
     assert player.num_simulations == 50
     assert player.c == 0.8
 
@@ -173,7 +173,7 @@ def test_cli_rejects_zero_games() -> None:
         main(["match", "--a", "random", "--b", "random", "--games", "0"])
 
 
-@pytest.mark.parametrize("spec", ["alphago", "mcts:depth=3", "random:sims=5", "mcts:sims"])
+@pytest.mark.parametrize("spec", ["alphago", "uct:depth=3", "random:sims=5", "uct:sims"])
 def test_make_player_rejects_bad_spec(spec: str) -> None:
     with pytest.raises(ValueError, match=r"unknown|key=value"):
         make_player(spec, 0)
@@ -187,7 +187,7 @@ def test_cli_match() -> None:
     result = subprocess.run(
         [
             *(sys.executable, "-m", "ringo.cli", "match"),
-            *("--a", "mcts:sims=5", "--b", "random"),
+            *("--a", "uct:sims=5", "--b", "random"),
             *("--games", "2", "--size", "5", "--seed", "0"),
         ],
         capture_output=True,

@@ -56,8 +56,8 @@ class RandomPlayer(Player):
         return self.rng.choice(moves) if moves else PASS
 
 
-class MCTSPlayer(Player):
-    """MCTSで手を返すプレイヤー。"""
+class UCTPlayer(Player):
+    """UCT の MCTS で手を返すプレイヤー。"""
 
     def __init__(
         self,

@@ -31,7 +31,7 @@ uv sync
 9路盤で、1手あたり20回シミュレーションするUCT-MCTSとランダムプレイヤーを2局対戦させます。AとBは黒白を交互に担当し、最後にAの勝率が表示されます。
 
 ```sh
-uv run ringo match --a mcts:sims=20 --b random --size 9 --games 2 --seed 42
+uv run ringo match --a uct:sims=20 --b random --size 9 --games 2 --seed 42
 ```
 
 ### GTPエンジンを起動する (`ringo gtp`)
@@ -39,7 +39,7 @@ uv run ringo match --a mcts:sims=20 --b random --size 9 --games 2 --seed 42
 GTPエンジンを起動すると、標準入力からコマンドを受け付けます。次の例では、`play b D4` で黒をD4に打ち、`genmove w` でエンジンに白の手を打たせます。`quit` で終了します。
 
 ```sh
-uv run ringo gtp --player mcts:sims=200 --size 9 --seed 42 <<'EOF'
+uv run ringo gtp --player uct:sims=200 --size 9 --seed 42 <<'EOF'
 play b D4
 genmove w
 quit
