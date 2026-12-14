@@ -113,6 +113,7 @@ def test_expand_does_not_change_board(board: Board) -> None:
     assert before == after
     assert before_to_play == after_to_play
 
+
 # --- select_child ---
 
 
