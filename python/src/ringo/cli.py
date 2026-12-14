@@ -2,18 +2,46 @@
 
 import argparse
 
+import mlx.core as mx
+
 from ringo.engine.arena import GameRecord, elo_diff, run_match, wilson_interval
-from ringo.engine.evaluator import DummyEvaluator
+from ringo.engine.evaluator import DummyEvaluator, Evaluator
 from ringo.engine.gtp import GtpEngine
+from ringo.engine.nn_evaluator import NNEvaluator
 from ringo.engine.player import MCTSPlayer, Player, RandomPlayer, UCTPlayer
+from ringo.model.network import RinGoNetwork
+
+
+def make_evaluator(name: str, seed: int | None) -> Evaluator:
+    """名前から評価器を作る。
+
+    ``dummy`` は一様な事前確率と rollout、``nn`` は学習していない NN。
+
+    Args:
+        name: ``dummy`` または ``nn``。
+        seed: 乱数のシード。``nn`` では重みの初期値に使う。
+
+    Returns:
+        評価器。
+
+    Raises:
+        ValueError: 不明な名前。
+    """
+    if name == "dummy":
+        return DummyEvaluator(seed)
+    if name == "nn":
+        if seed is not None:
+            mx.random.seed(seed)
+        return NNEvaluator(RinGoNetwork())
+    raise ValueError(f"unknown evaluator {name!r}")
 
 
 def make_player(spec: str, seed: int | None) -> Player:
     """指定からプレイヤーを作る。
 
     指定は ``名前`` または ``名前:キー=値,キー=値``。
-    例: ``random``、``uct:sims=200,c=1.4``、``mcts:sims=200,c=1.0``。
-    ``mcts`` の評価器はダミー評価器。
+    例: ``random``、``uct:sims=200,c=1.4``、``mcts:sims=200,c=1.0,eval=nn``。
+    ``mcts`` の ``eval`` は ``dummy`` か ``nn``。既定は ``dummy``。
 
     Args:
         spec: プレイヤーの指定。
@@ -43,9 +71,9 @@ def make_player(spec: str, seed: int | None) -> Player:
             seed=seed,
         )
     elif name == "mcts":
-        allowed = {"sims", "c"}
+        allowed = {"sims", "c", "eval"}
         player = MCTSPlayer(
-            evaluator=DummyEvaluator(seed),
+            evaluator=make_evaluator(options.get("eval", "dummy"), seed),
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.0)),
         )
@@ -131,7 +159,9 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     gtp = sub.add_parser("gtp", help="run as a GTP engine on stdin/stdout")
-    gtp.add_argument("--player", default="random", help="e.g. random, uct:sims=200, mcts:sims=200")
+    gtp.add_argument(
+        "--player", default="random", help="e.g. random, uct:sims=200, mcts:sims=200,eval=nn"
+    )
     gtp.add_argument("--size", type=int, default=9)
     gtp.add_argument("--komi", type=float, default=7.5)
     gtp.add_argument("--seed", type=int, default=None)

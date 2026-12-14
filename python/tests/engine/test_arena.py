@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from ringo.cli import main, make_player
+from ringo.cli import main, make_evaluator, make_player
 from ringo.core.board import PASS, Board
 from ringo.engine.arena import (
     GameRecord,
@@ -16,6 +16,7 @@ from ringo.engine.arena import (
     wilson_interval,
 )
 from ringo.engine.evaluator import DummyEvaluator
+from ringo.engine.nn_evaluator import NNEvaluator
 from ringo.engine.player import MCTSPlayer, Player, RandomPlayer, UCTPlayer
 
 
@@ -185,13 +186,37 @@ def test_make_mcts_player_passes_seed_to_evaluator() -> None:
     assert player.evaluator.rng.random() == random.Random(7).random()
 
 
+def test_make_mcts_player_uses_dummy_evaluator_by_default() -> None:
+    player = make_player("mcts", 0)
+    assert isinstance(player, MCTSPlayer)
+    assert isinstance(player.evaluator, DummyEvaluator)
+
+
+def test_make_mcts_player_with_nn_evaluator() -> None:
+    player = make_player("mcts:sims=3,eval=nn", 0)
+    assert isinstance(player, MCTSPlayer)
+    assert isinstance(player.evaluator, NNEvaluator)
+    board = Board(5)
+    assert player.genmove(board, 7.5) in board.legal_moves()
+
+
+def test_make_nn_evaluator_seed_fixes_initial_weights() -> None:
+    board = Board(5)
+    v1 = make_evaluator("nn", 3).evaluate(board, 7.5)[1]
+    v2 = make_evaluator("nn", 3).evaluate(board, 7.5)[1]
+    v3 = make_evaluator("nn", 4).evaluate(board, 7.5)[1]
+    assert v1 == v2
+    assert v1 != v3
+
+
 def test_cli_rejects_zero_games() -> None:
     with pytest.raises(SystemExit):
         main(["match", "--a", "random", "--b", "random", "--games", "0"])
 
 
 @pytest.mark.parametrize(
-    "spec", ["alphago", "uct:depth=3", "random:sims=5", "uct:sims", "mcts:depth=3"]
+    "spec",
+    ["alphago", "uct:depth=3", "random:sims=5", "uct:sims", "mcts:depth=3", "mcts:eval=alphago"],
 )
 def test_make_player_rejects_bad_spec(spec: str) -> None:
     with pytest.raises(ValueError, match=r"unknown|key=value"):
