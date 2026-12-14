@@ -140,20 +140,22 @@ class MCTSPlayer(Player):
         self.num_simulations = num_simulations
         self.c = c
 
-    @override
-    def genmove(self, board: Board, komi: float) -> int:
-        """MCTSで選んだ手を返す。終局していればPASSを返す。
+    def search(self, board: Board, komi: float) -> tuple[int, list[float]]:
+        """MCTSで選んだ手と分布を返す。終局していればPASSを返す。
 
         Args:
             board: 局面。
             komi: 対局のコミ。勝敗の判定に使う。
 
         Returns:
-            pos。パスもある。
+            選んだ手とその子の訪問数の分布を返す。
+            子が一つも訪問されていない時は選んだ手に1.0を置く。(終局していたらPASSに1.0)
         """
-        # 終局していたら探索せずにPASSを返す
+        # 終局していたらPASS
+        visit_dist = [0.0] * board.num_actions
         if board.is_game_over():
-            return PASS
+            visit_dist[board.pos_to_action(PASS)] = 1.0
+            return PASS, visit_dist
         root = Node(PASS, None)
         for _ in range(self.num_simulations):
             current = root
@@ -169,4 +171,25 @@ class MCTSPlayer(Player):
                 black_value = 1.0 if score(board_copied, komi) > 0 else -1.0
                 value = black_to_mover(board_copied, black_value)
             backup(current, value)
-        return max_visits_node(root).move
+        selected_move = max_visits_node(root).move
+        visits_sum = sum(child.visits for child in root.children)
+        if visits_sum == 0:
+            visit_dist[board.pos_to_action(selected_move)] = 1.0
+        else:
+            for child in root.children:
+                visit_dist[board.pos_to_action(child.move)] = child.visits / visits_sum
+        return selected_move, visit_dist
+
+    @override
+    def genmove(self, board: Board, komi: float) -> int:
+        """searchの返り値の着手を返す。
+
+        Args:
+            board: 局面。
+            komi: 対局のコミ。勝敗の判定に使う。
+
+        Returns:
+            選んだ手を返す。
+        """
+        move, _ = self.search(board, komi)
+        return move

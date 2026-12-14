@@ -2,7 +2,7 @@ from typing import override
 
 import pytest
 
-from ringo.core.board import BLACK, PASS, Board
+from ringo.core.board import BLACK, PASS, WHITE, Board
 from ringo.engine.evaluator import DummyEvaluator, Evaluator
 from ringo.engine.player import MCTSPlayer, RandomPlayer, UCTPlayer
 
@@ -161,3 +161,40 @@ def test_mcts_player_selects_move_with_high_prior(board: Board) -> None:
 
     player = MCTSPlayer(evaluator=TargetEvaluator(), num_simulations=2)
     assert player.genmove(board, 7.5) == target
+    move, distribution = player.search(board, 7.5)
+    assert move == target
+    assert distribution[board.pos_to_action(target)] == 1.0
+
+
+def test_search_visit_distribution(mcts_player: MCTSPlayer) -> None:
+    """訪問分布は正規化され、不正な手は0で、選んだ手の値が最大になる。"""
+    board = Board.from_str(". . .\n. X X\n. X .", to_play=WHITE)
+    move, distribution = mcts_player.search(board, 7.5)
+    assert len(distribution) == board.num_actions
+    assert sum(distribution) == pytest.approx(1.0)
+    for action, probability in enumerate(distribution):
+        assert probability >= 0
+        if not board.is_legal(board.action_to_pos(action)):
+            assert probability == 0
+    assert distribution[board.pos_to_action(move)] == max(distribution)
+
+
+def test_search_with_one_simulation(board: Board) -> None:
+    """探索1回で子の訪問数がすべて0なら、選んだ合法手だけが1になる。"""
+    player = MCTSPlayer(evaluator=DummyEvaluator(seed=42), num_simulations=1)
+    move, distribution = player.search(board, 7.5)
+    assert board.is_legal(move)
+    expected = [0.0] * board.num_actions
+    expected[board.pos_to_action(move)] = 1.0
+    assert distribution == expected
+
+
+def test_search_after_game_over(board: Board, mcts_player: MCTSPlayer) -> None:
+    """終局後はPASSを返し、分布もPASSだけが1になる。"""
+    board.play(PASS)
+    board.play(PASS)
+    move, distribution = mcts_player.search(board, 7.5)
+    assert move == PASS
+    expected = [0.0] * board.num_actions
+    expected[board.pos_to_action(PASS)] = 1.0
+    assert distribution == expected
