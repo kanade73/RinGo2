@@ -3,6 +3,7 @@ import random
 import subprocess
 import sys
 
+import mlx.core as mx
 import pytest
 
 from ringo.cli import main, make_evaluator, make_player
@@ -18,6 +19,8 @@ from ringo.engine.arena import (
 from ringo.engine.evaluator import DummyEvaluator
 from ringo.engine.nn_evaluator import NNEvaluator
 from ringo.engine.player import MCTSPlayer, Player, RandomPlayer, UCTPlayer
+from ringo.model.features import NUM_PLANES
+from ringo.model.network import RinGoNetwork
 
 
 class PassPlayer(Player):
@@ -235,6 +238,34 @@ def test_make_player_mcts_eyes_option(spec: str, skip: bool) -> None:
 def test_make_player_rejects_bad_eyes() -> None:
     with pytest.raises(ValueError, match="eyes"):
         make_player("mcts:eyes=maybe", 0)
+
+
+def test_make_player_loads_nn_weights(tmp_path) -> None:
+    mx.random.seed(123)
+    network = RinGoNetwork()
+    network.train()
+    network(mx.random.normal((4, 9, 9, NUM_PLANES)))  # BatchNorm の統計を動かす
+    path = tmp_path / "w.safetensors"
+    network.save_weights(str(path))
+    expected = NNEvaluator(network).evaluate(Board(9), 7.5)
+
+    player = make_player(f"mcts:eval=nn,weights={path}", 0)
+    assert isinstance(player, MCTSPlayer)
+    priors, value = player.evaluator.evaluate(Board(9), 7.5)
+    assert priors == pytest.approx(expected[0], abs=1e-6)
+    assert value == pytest.approx(expected[1], abs=1e-6)
+
+
+def test_make_player_rejects_weights_for_dummy(tmp_path) -> None:
+    with pytest.raises(ValueError, match="weights"):
+        make_player(f"mcts:weights={tmp_path / 'w.safetensors'}", 0)
+
+
+def test_make_player_rejects_mismatched_weights(tmp_path) -> None:
+    path = tmp_path / "w.safetensors"
+    RinGoNetwork(channels=16).save_weights(str(path))
+    with pytest.raises(ValueError, match="shape"):
+        make_player(f"mcts:eval=nn,weights={path}", 0)
 
 
 # --- end to end ---

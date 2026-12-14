@@ -16,27 +16,33 @@ from ringo.model.network import RinGoNetwork
 from ringo.train.selfplay import SelfPlayGame, play_selfplay_game
 
 
-def make_evaluator(name: str, seed: int | None) -> Evaluator:
+def make_evaluator(name: str, seed: int | None, weights: str | None = None) -> Evaluator:
     """名前から評価器を作る。
 
-    ``dummy`` は一様な事前確率と rollout、``nn`` は学習していない NN。
+    ``dummy`` は一様な事前確率と rollout、``nn`` は NN。``nn`` は ``weights`` がなければ学習していない重み。
 
     Args:
         name: ``dummy`` または ``nn``。
         seed: 乱数のシード。``nn`` では重みの初期値に使う。
+        weights: ``nn`` で読み込む重みのファイル (``save_weights`` の出力)。
 
     Returns:
         評価器。
 
     Raises:
-        ValueError: 不明な名前。
+        ValueError: 不明な名前、または ``dummy`` に ``weights`` を渡した。
     """
     if name == "dummy":
+        if weights is not None:
+            raise ValueError("weights needs eval=nn")
         return DummyEvaluator(seed)
     if name == "nn":
         if seed is not None:
             mx.random.seed(seed)
-        return NNEvaluator(RinGoNetwork())
+        network = RinGoNetwork()
+        if weights is not None:
+            network.load_weights(weights)
+        return NNEvaluator(network)
     raise ValueError(f"unknown evaluator {name!r}")
 
 
@@ -46,6 +52,7 @@ def make_player(spec: str, seed: int | None) -> Player:
     指定は ``名前`` または ``名前:キー=値,キー=値``。
     例: ``random``、``uct:sims=200,c=1.4``、``mcts:sims=200,c=1.0,eval=nn,eyes=keep``。
     ``mcts`` の ``eval`` は ``dummy`` か ``nn``。既定は ``dummy``。
+    ``mcts`` の ``weights`` は ``eval=nn`` で読み込む重みのファイル。
     ``mcts`` の ``eyes`` は ``skip`` (自分の眼を木に入れない) か ``keep``。既定は ``skip``。
 
     Args:
@@ -76,12 +83,12 @@ def make_player(spec: str, seed: int | None) -> Player:
             seed=seed,
         )
     elif name == "mcts":
-        allowed = {"sims", "c", "eval", "eyes"}
+        allowed = {"sims", "c", "eval", "eyes", "weights"}
         eyes = options.get("eyes", "skip")
         if eyes not in ("skip", "keep"):
             raise ValueError(f"eyes must be skip or keep, got {eyes!r}")
         player = MCTSPlayer(
-            evaluator=make_evaluator(options.get("eval", "dummy"), seed),
+            evaluator=make_evaluator(options.get("eval", "dummy"), seed, options.get("weights")),
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.0)),
             skip_own_eyes=eyes == "skip",
