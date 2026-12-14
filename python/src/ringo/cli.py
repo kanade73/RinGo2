@@ -44,8 +44,9 @@ def make_player(spec: str, seed: int | None) -> Player:
     """指定からプレイヤーを作る。
 
     指定は ``名前`` または ``名前:キー=値,キー=値``。
-    例: ``random``、``uct:sims=200,c=1.4``、``mcts:sims=200,c=1.0,eval=nn``。
+    例: ``random``、``uct:sims=200,c=1.4``、``mcts:sims=200,c=1.0,eval=nn,eyes=keep``。
     ``mcts`` の ``eval`` は ``dummy`` か ``nn``。既定は ``dummy``。
+    ``mcts`` の ``eyes`` は ``skip`` (自分の眼を木に入れない) か ``keep``。既定は ``skip``。
 
     Args:
         spec: プレイヤーの指定。
@@ -75,11 +76,15 @@ def make_player(spec: str, seed: int | None) -> Player:
             seed=seed,
         )
     elif name == "mcts":
-        allowed = {"sims", "c", "eval"}
+        allowed = {"sims", "c", "eval", "eyes"}
+        eyes = options.get("eyes", "skip")
+        if eyes not in ("skip", "keep"):
+            raise ValueError(f"eyes must be skip or keep, got {eyes!r}")
         player = MCTSPlayer(
             evaluator=make_evaluator(options.get("eval", "dummy"), seed),
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.0)),
+            skip_own_eyes=eyes == "skip",
         )
     else:
         raise ValueError(f"unknown player {name!r}")

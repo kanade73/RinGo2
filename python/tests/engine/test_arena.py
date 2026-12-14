@@ -223,6 +223,20 @@ def test_make_player_rejects_bad_spec(spec: str) -> None:
         make_player(spec, 0)
 
 
+@pytest.mark.parametrize(
+    ("spec", "skip"), [("mcts", True), ("mcts:eyes=skip", True), ("mcts:eyes=keep", False)]
+)
+def test_make_player_mcts_eyes_option(spec: str, skip: bool) -> None:
+    player = make_player(spec, 0)
+    assert isinstance(player, MCTSPlayer)
+    assert player.skip_own_eyes is skip
+
+
+def test_make_player_rejects_bad_eyes() -> None:
+    with pytest.raises(ValueError, match="eyes"):
+        make_player("mcts:eyes=maybe", 0)
+
+
 # --- end to end ---
 
 
