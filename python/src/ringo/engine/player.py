@@ -126,19 +126,27 @@ class UCTPlayer(Player):
 class MCTSPlayer(Player):
     """PUCT の MCTS で手を返すプレイヤー。"""
 
-    def __init__(self, evaluator: Evaluator, num_simulations: int = 1000, c: float = 1.0) -> None:
+    def __init__(
+        self,
+        evaluator: Evaluator,
+        num_simulations: int = 1000,
+        c: float = 1.0,
+        skip_own_eyes: bool = True,
+    ) -> None:
         """プレイヤーを作る。
 
         Args:
             evaluator: 評価器。
-            num_simulations: シミュレーション回数
+            num_simulations: シミュレーション回数。
             c: PUCTの計算に使用する定数。
+            skip_own_eyes: 眼を埋める手を木から消すかどうか。
         """
         if num_simulations < 1:
             raise ValueError("num_simulations must be at least 1")
         self.evaluator = evaluator
         self.num_simulations = num_simulations
         self.c = c
+        self.skip_own_eyes = skip_own_eyes
 
     def search(self, board: Board, komi: float) -> tuple[int, list[float]]:
         """MCTSで選んだ手と分布を返す。終局していればPASSを返す。
@@ -165,7 +173,7 @@ class MCTSPlayer(Player):
                 board_copied.play(current.move)
             if not board_copied.is_game_over():
                 priors, value = self.evaluator.evaluate(board_copied, komi)
-                expand(current, board_copied, priors)
+                expand(current, board_copied, priors, self.skip_own_eyes)
                 value = -value
             else:
                 black_value = 1.0 if score(board_copied, komi) > 0 else -1.0

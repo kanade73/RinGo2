@@ -111,6 +111,17 @@ def test_mcts_player_returns_legal_move(board: Board, mcts_player: MCTSPlayer) -
     assert mcts_player.genmove(board, 7.5) in legal_moves
 
 
+def test_mcts_search_passes_when_only_own_eyes_remain() -> None:
+    """既定の探索では自分の二眼を埋めず、訪問分布もPASSに集中する。"""
+    board = Board.from_str(". X X\nX X X\nX X .")
+    player = MCTSPlayer(evaluator=DummyEvaluator(seed=42), num_simulations=3)
+    move, distribution = player.search(board, komi=7.5)
+    expected = [0.0] * board.num_actions
+    expected[board.pos_to_action(PASS)] = 1.0
+    assert move == PASS
+    assert distribution == expected
+
+
 def test_mcts_player_does_not_change_original_board(board: Board, mcts_player: MCTSPlayer) -> None:
     """genmoveを呼んでも元の盤面と対局状態は変わらない。"""
     board.play(board.xy_to_pos(1, 0))

@@ -60,6 +60,21 @@ def test_expand_creates_child_per_legal_move(expanded_root: Node, board: Board) 
     assert [child.move for child in expanded_root.children] == board.legal_moves()
 
 
+@pytest.mark.parametrize("skip_own_eyes", [True, False])
+def test_expand_filters_only_own_eye(skip_own_eyes: bool) -> None:
+    """眼を除く設定では自分の眼だけを外し、パスと他の合法手を残す。"""
+    # 左上の隅を白の眼にする。
+    board = Board.from_str(". O .\nO O .\n. . .", to_play=WHITE)
+    eye = board.xy_to_pos(0, 0)
+    expected = board.legal_moves()
+    assert eye in expected
+    if skip_own_eyes:
+        expected.remove(eye)
+    root = Node(PASS, None)
+    expand(root, board, skip_own_eyes=skip_own_eyes)
+    assert [child.move for child in root.children] == expected
+
+
 def test_expand_sets_prior_by_action(board: Board) -> None:
     """パスを含む各子に、その手の行動番号に対応するpriorを設定する。"""
     board.play(board.xy_to_pos(0, 0))
@@ -97,7 +112,6 @@ def test_expand_does_not_change_board(board: Board) -> None:
     after_to_play = board.to_play
     assert before == after
     assert before_to_play == after_to_play
-
 
 # --- select_child ---
 

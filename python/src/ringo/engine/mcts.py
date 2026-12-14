@@ -118,7 +118,9 @@ def max_visits_node(root: Node) -> Node:
     return max_node
 
 
-def expand(node: Node, board: Board, priors: list[float] | None = None) -> None:
+def expand(
+    node: Node, board: Board, priors: list[float] | None = None, skip_own_eyes: bool = False
+) -> None:
     """boardの合法手(Passを含む)を全て子として追加する。
 
     boardはnodeの局面。終局した局面では呼ばない。
@@ -132,6 +134,8 @@ def expand(node: Node, board: Board, priors: list[float] | None = None) -> None:
     assert not node.is_expanded()
     legal_moves = board.legal_moves()
     for move in legal_moves:
+        if skip_own_eyes and move != PASS and is_eye(board, move, board.to_play):
+            continue
         new_node = Node(move, parent=node, prior=priors[board.pos_to_action(move)])
         node.children.append(new_node)
 
