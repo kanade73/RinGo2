@@ -1,6 +1,9 @@
 """``ringo`` コマンド。"""
 
 import argparse
+import time
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
 import mlx.core as mx
 
@@ -10,6 +13,7 @@ from ringo.engine.gtp import GtpEngine
 from ringo.engine.nn_evaluator import NNEvaluator
 from ringo.engine.player import MCTSPlayer, Player, RandomPlayer, UCTPlayer
 from ringo.model.network import RinGoNetwork
+from ringo.train.selfplay import SelfPlayGame, play_selfplay_game
 
 
 def make_evaluator(name: str, seed: int | None) -> Evaluator:
@@ -149,6 +153,74 @@ def cmd_match(args: argparse.Namespace) -> None:
     print(f"Elo diff {elo_diff(rate):+.0f}  (CI {elo_diff(low):+.0f} - {elo_diff(high):+.0f})")
 
 
+def selfplay_one(
+    spec: str, seed: int | None, size: int, komi: float, max_moves: int | None
+) -> tuple[SelfPlayGame, float]:
+    """自己対戦を1局打つ。プロセスプールの各プロセスで呼ぶ。
+
+    Args:
+        spec: プレイヤーの指定。``mcts`` に限る。
+        seed: 乱数のシード。
+        size: 路数。
+        komi: コミ。
+        max_moves: 手数の上限。
+
+    Returns:
+        ``(棋譜, 秒数)``。
+
+    Raises:
+        ValueError: ``mcts`` 以外の指定。
+    """
+    player = make_player(spec, seed)
+    if not isinstance(player, MCTSPlayer):
+        raise ValueError(f"selfplay needs an mcts player, got {spec!r}")
+    start = time.perf_counter()
+    game = play_selfplay_game(player, size, komi, max_moves, seed)
+    return game, time.perf_counter() - start
+
+
+def cmd_selfplay(args: argparse.Namespace) -> None:
+    """自己対戦の棋譜を JSONL に書く。
+
+    局 ``i`` のシードは ``seed + i``。終わった順に1行ずつ書く。
+
+    Args:
+        args: コマンドライン引数。
+
+    Raises:
+        FileExistsError: 出力先がすでにある。
+    """
+    out = Path(args.out)
+    if out.exists():
+        raise FileExistsError(f"{out} already exists")
+    if not isinstance(make_player(args.player, args.seed), MCTSPlayer):
+        raise ValueError(f"selfplay needs an mcts player, got {args.player!r}")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    seeds = [None if args.seed is None else args.seed + i for i in range(args.games)]
+    jobs = [(args.player, s, args.size, args.komi, args.max_moves) for s in seeds]
+    with out.open("x") as f:
+
+        def write(done: int, game: SelfPlayGame, seconds: float) -> None:
+            f.write(game.to_json() + "\n")
+            f.flush()
+            cut = "  truncated" if game.truncated else ""
+            print(
+                f"game {done:>3}/{args.games}  winner {game.winner}  "
+                f"score {game.score:+6.1f}  {len(game.moves):>3} moves  {seconds:6.1f}s{cut}",
+                flush=True,
+            )
+
+        if args.workers == 1:
+            for i, job in enumerate(jobs):
+                write(i + 1, *selfplay_one(*job))
+        else:
+            with ProcessPoolExecutor(max_workers=args.workers) as pool:
+                futures = [pool.submit(selfplay_one, *job) for job in jobs]
+                for i, future in enumerate(as_completed(futures)):
+                    write(i + 1, *future.result())
+    print(f"wrote {args.games} games to {out}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """エントリポイント。
 
@@ -176,6 +248,19 @@ def main(argv: list[str] | None = None) -> None:
     match.add_argument("--seed", type=int, default=None)
     match.add_argument("--max-moves", type=positive_int, default=None, help="default: size*size*2")
     match.set_defaults(func=cmd_match)
+
+    selfplay = sub.add_parser("selfplay", help="write self-play games as JSONL")
+    selfplay.add_argument("--player", required=True, help="e.g. mcts:sims=100")
+    selfplay.add_argument("--games", type=positive_int, default=20)
+    selfplay.add_argument("--size", type=int, default=9)
+    selfplay.add_argument("--komi", type=float, default=7.5)
+    selfplay.add_argument("--seed", type=int, default=None, help="game i uses seed + i")
+    selfplay.add_argument(
+        "--max-moves", type=positive_int, default=None, help="default: size*size*2"
+    )
+    selfplay.add_argument("--workers", type=positive_int, default=1)
+    selfplay.add_argument("--out", required=True, help="e.g. data/selfplay.jsonl")
+    selfplay.set_defaults(func=cmd_selfplay)
 
     args = parser.parse_args(argv)
     args.func(args)

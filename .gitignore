@@ -19,3 +19,7 @@ python/mutants/
 .coverage
 .pytest_cache/
 .ruff_cache/
+
+# Self-play data and weights
+data/
+checkpoints/
