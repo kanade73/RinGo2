@@ -2,6 +2,7 @@ import mlx.core as mx
 import pytest
 
 from ringo.cli import main
+from ringo.model.features import NUM_PLANES
 from ringo.model.network import RinGoNetwork
 
 
@@ -47,7 +48,7 @@ def test_train_command_saves_loadable_weights(tmp_path, games) -> None:
     )
     network = RinGoNetwork()
     network.load_weights(str(out))
-    policy, value = network(mx.zeros((1, 5, 5, 4)))
+    policy, value = network(mx.zeros((1, 5, 5, NUM_PLANES)))
     assert policy.shape == (1, 26)
     assert value.shape == (1,)
 
