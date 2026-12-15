@@ -281,6 +281,7 @@ def cmd_train(args: argparse.Namespace) -> None:
         val_p,
         val_v,
         path=out,
+        value_weight=args.value_weight,
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
@@ -338,6 +339,7 @@ def main(argv: list[str] | None = None) -> None:
     train_cmd.add_argument("--epochs", type=positive_int, default=10)
     train_cmd.add_argument("--batch-size", type=positive_int, default=256)
     train_cmd.add_argument("--lr", type=float, default=1e-3)
+    train_cmd.add_argument("--value-weight", type=float, default=1.0, help="weight for value loss")
     train_cmd.add_argument("--seed", type=int, default=None)
     train_cmd.set_defaults(func=cmd_train)
 

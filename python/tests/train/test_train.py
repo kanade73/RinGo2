@@ -2,11 +2,12 @@ import math
 from pathlib import Path
 
 import mlx.core as mx
+import pytest
 
 from ringo.core.board import Board
 from ringo.model.features import encode_board
 from ringo.model.network import RinGoNetwork
-from ringo.train.train import train
+from ringo.train.train import loss_fn, train
 
 
 def test_train_saves_weights_in_new_directory(tmp_path: Path) -> None:
@@ -39,3 +40,30 @@ def test_train_saves_weights_in_new_directory(tmp_path: Path) -> None:
     assert math.isfinite(best)
     assert path.is_file()
     assert path.stat().st_size > 0
+
+
+def test_train_uses_value_weight_for_training_and_validation(tmp_path: Path) -> None:
+    """重み0なら value の出力バイアスは更新されず、検証損失は policy のみになる。"""
+    model = RinGoNetwork(channels=8, num_blocks=1)
+    model.value_fc2.bias = mx.zeros((1,))
+    board = Board(3)
+    inputs = encode_board(board)[None]
+    policy = mx.ones((1, board.num_actions)) / board.num_actions
+    value = mx.array([1.0])
+
+    best = train(
+        model,
+        inputs,
+        policy,
+        value,
+        inputs,
+        policy,
+        value,
+        path=tmp_path / "best.safetensors",
+        value_weight=0.0,
+        epochs=1,
+    )
+
+    assert float(model.value_fc2.bias[0]) == 0.0
+    _, policy_loss, _ = loss_fn(model, inputs, policy, value)
+    assert best == pytest.approx(float(policy_loss))
