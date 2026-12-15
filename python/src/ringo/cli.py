@@ -1,6 +1,7 @@
 """``ringo`` コマンド。"""
 
 import argparse
+import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -13,7 +14,9 @@ from ringo.engine.gtp import GtpEngine
 from ringo.engine.nn_evaluator import NNEvaluator
 from ringo.engine.player import MCTSPlayer, Player, RandomPlayer, UCTPlayer
 from ringo.model.network import RinGoNetwork
+from ringo.train.dataset import jsonl_to_npz, load_npz
 from ringo.train.selfplay import SelfPlayGame, play_selfplay_game
+from ringo.train.train import train
 
 
 def make_evaluator(name: str, seed: int | None, weights: str | None = None) -> Evaluator:
@@ -233,6 +236,58 @@ def cmd_selfplay(args: argparse.Namespace) -> None:
     print(f"wrote {args.games} games to {out}")
 
 
+def cmd_train(args: argparse.Namespace) -> None:
+    """棋譜の JSONL で NN を学習し、検証損失が最良の重みを保存する。
+
+    最後の ``val_games`` 局を検証用、残りを学習用にする(局単位で分ける)。
+
+    Args:
+        args: コマンドライン引数。
+
+    Raises:
+        FileExistsError: 出力先がすでにある。
+        ValueError: 学習用の局が残らない。
+    """
+    out = Path(args.out)
+    if out.exists():
+        raise FileExistsError(f"{out} already exists")
+    lines = [
+        line for line in Path(args.data).read_text(encoding="utf-8").splitlines() if line.strip()
+    ]
+    if args.val_games >= len(lines):
+        raise ValueError(
+            f"--val-games {args.val_games} leaves no training games ({len(lines)} games)"
+        )
+    split = len(lines) - args.val_games
+    with tempfile.TemporaryDirectory() as tmp:
+        arrays = []
+        for name, part in (("train", lines[:split]), ("val", lines[split:])):
+            jsonl = Path(tmp) / f"{name}.jsonl"
+            jsonl.write_text("".join(line + "\n" for line in part), encoding="utf-8")
+            jsonl_to_npz(jsonl, Path(tmp) / f"{name}.npz")
+            arrays.append(load_npz(Path(tmp) / f"{name}.npz"))
+    (train_x, train_p, train_v), (val_x, val_p, val_v) = arrays
+    print(
+        f"train {split} games / {train_x.shape[0]} positions, val {args.val_games} games / {val_x.shape[0]} positions"
+    )
+    if args.seed is not None:
+        mx.random.seed(args.seed)
+    best = train(
+        RinGoNetwork(),
+        train_x,
+        train_p,
+        train_v,
+        val_x,
+        val_p,
+        val_v,
+        path=out,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+    )
+    print(f"best validation loss {best:.4f}, saved to {out}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """エントリポイント。
 
@@ -273,6 +328,18 @@ def main(argv: list[str] | None = None) -> None:
     selfplay.add_argument("--workers", type=positive_int, default=1)
     selfplay.add_argument("--out", required=True, help="e.g. data/selfplay.jsonl")
     selfplay.set_defaults(func=cmd_selfplay)
+
+    train_cmd = sub.add_parser("train", help="train the NN on self-play JSONL and save weights")
+    train_cmd.add_argument("--data", required=True, help="e.g. data/selfplay.jsonl")
+    train_cmd.add_argument("--out", required=True, help="e.g. checkpoints/v0.4.safetensors")
+    train_cmd.add_argument(
+        "--val-games", type=positive_int, default=20, help="last N games for validation"
+    )
+    train_cmd.add_argument("--epochs", type=positive_int, default=10)
+    train_cmd.add_argument("--batch-size", type=positive_int, default=256)
+    train_cmd.add_argument("--lr", type=float, default=1e-3)
+    train_cmd.add_argument("--seed", type=int, default=None)
+    train_cmd.set_defaults(func=cmd_train)
 
     args = parser.parse_args(argv)
     args.func(args)
