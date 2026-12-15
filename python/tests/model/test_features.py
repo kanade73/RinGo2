@@ -57,6 +57,17 @@ def test_plane3_marks_only_ko_point() -> None:
     assert mx.sum(plane3 != 0) == 1
 
 
+def test_plane4_is_all_ones_on_empty_board(board: Board) -> None:
+    """空盤は黒番なので平面4は全部1。"""
+    assert mx.all(encode_board(board)[..., 4] == 1)
+
+
+def test_plane4_is_all_zeros_after_first_move(board: Board) -> None:
+    """初手を打つと白番になるので平面4は全部0。"""
+    board.play(board.xy_to_pos(1, 1))
+    assert mx.all(encode_board(board)[..., 4] == 0)
+
+
 def test_stone_xy_maps_to_plane_yx(board: Board) -> None:
     """(x, y) に置いた石は石の平面の [y, x] に入る。"""
     board.play(board.xy_to_pos(2, 1))

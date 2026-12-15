@@ -2,19 +2,19 @@
 
 import mlx.core as mx
 
-from ringo.core.board import Board, opponent
+from ringo.core.board import BLACK, Board, opponent
 
-NUM_PLANES = 4
+NUM_PLANES = 5
 
 
 def encode_board(board: Board) -> mx.array:
-    """各交点を[自分の石, 相手の石, 全部1, コウ]で表した配列を返す。
+    """各交点を[自分の石, 相手の石, 全部1, コウ, 黒番なら全部1]で表した配列を返す。
 
     Args:
         board: 盤面。
 
     Returns:
-        (size, size, NUM_PLANES)の配列。4枚並んでいて、手番の側から見る。
+        (size, size, NUM_PLANES)の配列。5枚並んでいて、手番の側から見る。
     """
     size = board.size
     own_color = board.to_play
@@ -24,4 +24,9 @@ def encode_board(board: Board) -> mx.array:
     p1 = stones == opponent_color
     p2 = mx.ones((size, size), dtype=mx.float32)
     p3 = mx.array([pos == board.ko for pos in board.positions]).reshape(size, size)
-    return mx.stack([p0, p1, p2, p3], axis=-1).astype(mx.float32)
+    p4 = (
+        mx.ones((size, size), dtype=mx.float32)
+        if board.to_play == BLACK
+        else mx.zeros((size, size), dtype=mx.float32)
+    )
+    return mx.stack([p0, p1, p2, p3, p4], axis=-1).astype(mx.float32)
