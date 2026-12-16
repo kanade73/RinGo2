@@ -1,13 +1,14 @@
 """プレイヤー同士の対局と勝率の集計。"""
 
 import math
+import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from ringo.core.board import BLACK, Board
 from ringo.core.scoring import score
-from ringo.engine.player import Player
+from ringo.engine.player import MCTSPlayer, Player
 
 
 @dataclass(frozen=True)
@@ -66,11 +67,18 @@ class MatchResult:
 
 
 def play_game(
-    black: Player, white: Player, size: int, komi: float, max_moves: int | None = None
+    black: Player,
+    white: Player,
+    size: int,
+    komi: float,
+    max_moves: int | None = None,
+    temp_moves: int = 0,
+    rng: random.Random | None = None,
 ) -> tuple[float, int]:
     """1局打つ。
 
     各プレイヤーには盤面の複製を渡す。2連続パスか ``max_moves`` 手で終える。
+    最初の ``temp_moves`` 手は、``MCTSPlayer`` なら訪問数の分布に比例して選ぶ。
 
     Args:
         black: 黒のプレイヤー。
@@ -78,6 +86,8 @@ def play_game(
         size: 路数。
         komi: コミ。
         max_moves: 手数の上限 (パスを含む)。``None`` なら ``size * size * 2``。
+        temp_moves: 訪問数に比例して選ぶ手数 (パスを含む)。
+        rng: 手の抽選に使う乱数。``None`` なら新しく作る。
 
     Returns:
         ``(黒から見た差, 手数)``。
@@ -86,10 +96,15 @@ def play_game(
         ValueError: プレイヤーが非合法手を返した。
     """
     limit = size * size * 2 if max_moves is None else max_moves
+    rng = random.Random() if rng is None else rng
     board = Board(size)
     while not board.is_game_over() and board.move_number < limit:
         player = black if board.to_play == BLACK else white
-        move = player.genmove(board.copy(), komi)
+        if board.move_number < temp_moves and isinstance(player, MCTSPlayer):
+            _, dist = player.search(board.copy(), komi)
+            move = board.action_to_pos(rng.choices(range(len(dist)), weights=dist)[0])
+        else:
+            move = player.genmove(board.copy(), komi)
         if not board.is_legal(move):
             raise ValueError(f"{type(player).__name__} played illegal move {move}")
         board.play(move)
@@ -104,10 +119,12 @@ def run_match(
     komi: float,
     on_game: Callable[[int, GameRecord], None] | None = None,
     max_moves: int | None = None,
+    temp_moves: int = 0,
+    seed: int | None = None,
 ) -> MatchResult:
     """A と B を色を交互に入れ替えて対局させる。
 
-    偶数局目 (0 始まり) は A が黒。
+    偶数局目 (0 始まり) は A が黒。局 ``i`` の序盤の抽選には ``seed + i`` を使う。
 
     Args:
         a: プレイヤー A。
@@ -117,6 +134,8 @@ def run_match(
         komi: コミ。
         on_game: 各局の後に ``(局番号, 結果)`` で呼ぶ。
         max_moves: 1局の手数の上限。``play_game`` に渡す。
+        temp_moves: 序盤に訪問数に比例して選ぶ手数。``play_game`` に渡す。
+        seed: 序盤の抽選のシード。
 
     Returns:
         対戦結果。
@@ -126,7 +145,8 @@ def run_match(
         a_is_black = i % 2 == 0
         black, white = (a, b) if a_is_black else (b, a)
         start = time.perf_counter()
-        diff, moves = play_game(black, white, size, komi, max_moves)
+        rng = random.Random(None if seed is None else seed + i)
+        diff, moves = play_game(black, white, size, komi, max_moves, temp_moves, rng)
         record = GameRecord(a_is_black, diff, moves, time.perf_counter() - start)
         records.append(record)
         if on_game is not None:

@@ -159,7 +159,15 @@ def cmd_match(args: argparse.Namespace) -> None:
         )
 
     result = run_match(
-        a, b, args.games, args.size, args.komi, on_game=report, max_moves=args.max_moves
+        a,
+        b,
+        args.games,
+        args.size,
+        args.komi,
+        on_game=report,
+        max_moves=args.max_moves,
+        temp_moves=args.temp_moves,
+        seed=args.seed,
     )
     rate = result.wins / result.games
     low, high = wilson_interval(result.wins, result.games)
@@ -325,6 +333,9 @@ def main(argv: list[str] | None = None) -> None:
     match.add_argument("--komi", type=float, default=7.5)
     match.add_argument("--seed", type=int, default=None)
     match.add_argument("--max-moves", type=positive_int, default=None, help="default: size*size*2")
+    match.add_argument(
+        "--temp-moves", type=int, default=0, help="mcts players sample the first N moves by visits"
+    )
     match.set_defaults(func=cmd_match)
 
     selfplay = sub.add_parser("selfplay", help="write self-play games as JSONL")

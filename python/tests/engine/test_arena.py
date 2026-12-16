@@ -288,3 +288,28 @@ def test_cli_match() -> None:
     assert lines[0].startswith("game   1/2  A=B")
     assert lines[1].startswith("game   2/2  A=W")
     assert any(line.startswith("A wins ") for line in lines)
+
+
+# --- 序盤の温度 ---
+
+
+def nn_match(temp_moves: int, seed: int | None) -> list[tuple[float, int]]:
+    a = make_player("mcts:sims=4,eval=nn", 0)
+    b = make_player("mcts:sims=4,eval=nn", 1)
+    result = run_match(a, b, games=6, size=5, komi=0.5, temp_moves=temp_moves, seed=seed)
+    return [(r.score, r.moves) for r in result.records]
+
+
+def test_deterministic_players_repeat_games_without_temperature() -> None:
+    records = nn_match(temp_moves=0, seed=0)
+    assert records[0] == records[2] == records[4]
+    assert records[1] == records[3] == records[5]
+
+
+def test_opening_temperature_varies_games() -> None:
+    records = nn_match(temp_moves=6, seed=0)
+    assert len(set(records[0::2])) > 1 or len(set(records[1::2])) > 1
+
+
+def test_opening_temperature_is_reproducible_with_seed() -> None:
+    assert nn_match(temp_moves=6, seed=3) == nn_match(temp_moves=6, seed=3)
