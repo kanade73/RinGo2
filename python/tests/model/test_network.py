@@ -44,3 +44,30 @@ def test_repeated_inference_is_deterministic(network: RinGoNetwork) -> None:
     second_policy, second_value = network(inputs)
     assert mx.all(first_policy == second_policy)
     assert mx.all(first_value == second_value)
+
+
+@pytest.fixture
+def transformer_network() -> RinGoNetwork:
+    """Transformer 版のネットワークを推論モードで返す。"""
+    model = RinGoNetwork(arch="transformer")
+    model.eval()
+    return model
+
+
+def test_transformer_output_shapes(transformer_network: RinGoNetwork) -> None:
+    """9路盤の2局面に対して、パスを含む82手の policy と各局面の value を返す。"""
+    policy, value = transformer_network(board_batch(9))
+    assert policy.shape == (2, 82)
+    assert value.shape == (2,)
+
+
+def test_unknown_arch_raises_value_error() -> None:
+    """未対応のアーキテクチャを指定すると初期化時に ValueError が発生する。"""
+    with pytest.raises(ValueError, match=r"(?i)arch"):
+        RinGoNetwork(arch="foo")
+
+
+def test_transformer_value_is_in_range(transformer_network: RinGoNetwork) -> None:
+    """Transformer 版でも各局面の value が -1 以上 1 以下になる。"""
+    _, value = transformer_network(board_batch(9))
+    assert mx.all((value >= -1) & (value <= 1))
