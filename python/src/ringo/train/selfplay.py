@@ -1,6 +1,7 @@
 """自己対戦の棋譜。"""
 
 import json
+import random
 from dataclasses import asdict, dataclass
 
 from ringo.core.board import Board
@@ -59,17 +60,20 @@ def play_selfplay_game(
     komi: float,
     max_moves: int | None = None,
     seed: int | None = None,
+    temp_moves: int = 0,
 ) -> SelfPlayGame:
     """同じプレイヤーで黒白を打ち、棋譜を作る。
 
     2連続パスか ``max_moves`` 手で終える。打ち切った局も、その時点の盤で勝敗を決める。
+    最初の ``temp_moves`` 手は訪問数の分布に比例して選び、以降は探索の選んだ手を打つ。
 
     Args:
         player: 両方の手番を打つプレイヤー。
         size: 路数。
         komi: コミ。
         max_moves: 手数の上限 (パスを含む)。``None`` なら ``size * size * 2``。
-        seed: 棋譜に残すシード。
+        seed: 棋譜に残すシード。手の抽選にも使う。
+        temp_moves: 訪問数に比例して選ぶ手数 (パスを含む)。
 
     Returns:
         棋譜。
@@ -78,11 +82,14 @@ def play_selfplay_game(
         ValueError: プレイヤーが非合法手を返した。
     """
     limit = size * size * 2 if max_moves is None else max_moves
+    rng = random.Random(seed)
     board = Board(size)
     moves: list[int] = []
     visits: list[dict[str, float]] = []
     while not board.is_game_over() and board.move_number < limit:
         move, dist = player.search(board.copy(), komi)
+        if board.move_number < temp_moves:
+            move = board.action_to_pos(rng.choices(range(len(dist)), weights=dist)[0])
         if not board.is_legal(move):
             raise ValueError(f"MCTSPlayer played illegal move {move}")
         moves.append(board.pos_to_action(move))

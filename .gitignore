@@ -23,3 +23,5 @@ python/mutants/
 # Self-play data and weights
 data/
 checkpoints/
+logs/
+runs/

@@ -169,7 +169,7 @@ def cmd_match(args: argparse.Namespace) -> None:
 
 
 def selfplay_one(
-    spec: str, seed: int | None, size: int, komi: float, max_moves: int | None
+    spec: str, seed: int | None, size: int, komi: float, max_moves: int | None, temp_moves: int
 ) -> tuple[SelfPlayGame, float]:
     """自己対戦を1局打つ。プロセスプールの各プロセスで呼ぶ。
 
@@ -179,6 +179,7 @@ def selfplay_one(
         size: 路数。
         komi: コミ。
         max_moves: 手数の上限。
+        temp_moves: 訪問数に比例して選ぶ手数。
 
     Returns:
         ``(棋譜, 秒数)``。
@@ -190,7 +191,7 @@ def selfplay_one(
     if not isinstance(player, MCTSPlayer):
         raise ValueError(f"selfplay needs an mcts player, got {spec!r}")
     start = time.perf_counter()
-    game = play_selfplay_game(player, size, komi, max_moves, seed)
+    game = play_selfplay_game(player, size, komi, max_moves, seed, temp_moves)
     return game, time.perf_counter() - start
 
 
@@ -212,7 +213,7 @@ def cmd_selfplay(args: argparse.Namespace) -> None:
         raise ValueError(f"selfplay needs an mcts player, got {args.player!r}")
     out.parent.mkdir(parents=True, exist_ok=True)
     seeds = [None if args.seed is None else args.seed + i for i in range(args.games)]
-    jobs = [(args.player, s, args.size, args.komi, args.max_moves) for s in seeds]
+    jobs = [(args.player, s, args.size, args.komi, args.max_moves, args.temp_moves) for s in seeds]
     with out.open("x") as f:
 
         def write(done: int, game: SelfPlayGame, seconds: float) -> None:
@@ -238,6 +239,8 @@ def cmd_selfplay(args: argparse.Namespace) -> None:
 
 def cmd_train(args: argparse.Namespace) -> None:
     """棋譜の JSONL で NN を学習し、検証損失が最良の重みを保存する。
+
+    ``--init`` があればその重みから学習を続ける。
 
     最後の ``val_games`` 局を検証用、残りを学習用にする(局単位で分ける)。
 
@@ -272,8 +275,11 @@ def cmd_train(args: argparse.Namespace) -> None:
     )
     if args.seed is not None:
         mx.random.seed(args.seed)
+    network = RinGoNetwork()
+    if args.init is not None:
+        network.load_weights(args.init)
     best = train(
-        RinGoNetwork(),
+        network,
         train_x,
         train_p,
         train_v,
@@ -326,6 +332,9 @@ def main(argv: list[str] | None = None) -> None:
     selfplay.add_argument(
         "--max-moves", type=positive_int, default=None, help="default: size*size*2"
     )
+    selfplay.add_argument(
+        "--temp-moves", type=int, default=0, help="sample the first N moves by visit counts"
+    )
     selfplay.add_argument("--workers", type=positive_int, default=1)
     selfplay.add_argument("--out", required=True, help="e.g. data/selfplay.jsonl")
     selfplay.set_defaults(func=cmd_selfplay)
@@ -340,6 +349,7 @@ def main(argv: list[str] | None = None) -> None:
     train_cmd.add_argument("--batch-size", type=positive_int, default=256)
     train_cmd.add_argument("--lr", type=float, default=1e-3)
     train_cmd.add_argument("--value-weight", type=float, default=1.0, help="weight for value loss")
+    train_cmd.add_argument("--init", default=None, help="start from these weights")
     train_cmd.add_argument("--seed", type=int, default=None)
     train_cmd.set_defaults(func=cmd_train)
 

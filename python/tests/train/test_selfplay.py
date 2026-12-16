@@ -39,6 +39,29 @@ def test_selfplay_game_truncates_at_max_moves() -> None:
     assert game.score == score(replay(game), game.komi)
 
 
+def test_temperature_samples_from_visit_distribution() -> None:
+    player = MCTSPlayer(DummyEvaluator(seed=0), num_simulations=16)
+    sampled_non_best = False
+    for seed in range(5):
+        game = play_selfplay_game(player, size=5, komi=7.5, seed=seed, temp_moves=4)
+        replay(game)
+        for i, (action, dist) in enumerate(zip(game.moves, game.visits, strict=True)):
+            assert str(action) in dist
+            if i >= 4:
+                assert dist[str(action)] == max(dist.values())
+            elif dist[str(action)] < max(dist.values()):
+                sampled_non_best = True
+    assert sampled_non_best
+
+
+def test_temperature_is_reproducible_with_seed() -> None:
+    def play() -> SelfPlayGame:
+        player = MCTSPlayer(DummyEvaluator(seed=0), num_simulations=8)
+        return play_selfplay_game(player, size=5, komi=7.5, seed=3, temp_moves=6)
+
+    assert play() == play()
+
+
 def test_json_round_trip() -> None:
     player = MCTSPlayer(DummyEvaluator(seed=1), num_simulations=4)
     game = play_selfplay_game(player, size=3, komi=0.5, seed=1)
