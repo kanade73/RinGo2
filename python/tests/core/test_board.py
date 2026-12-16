@@ -222,6 +222,25 @@ def test_pass_clears_ko() -> None:
     assert board.ko is None
 
 
+def test_superko_forbids_retake_after_pass() -> None:
+    board = Board.from_str(KO_SHAPE)
+    board.play(board.xy_to_pos(2, 1))
+    board.play(PASS)
+    retake = board.xy_to_pos(1, 1)
+    assert board.ko is None
+    assert not board.is_legal(retake, WHITE)
+    with pytest.raises(ValueError, match="illegal"):
+        board.play(retake, WHITE)
+
+
+def test_superko_history_is_per_copy() -> None:
+    board = Board.from_str(KO_SHAPE)
+    copied = board.copy()
+    board.play(board.xy_to_pos(2, 1))
+    assert len(board.history) == 2
+    assert len(copied.history) == 1
+
+
 def test_capture_by_connected_stone_is_not_ko() -> None:
     board = Board.from_str("""
         . X O .
@@ -328,12 +347,16 @@ def assert_invariants(board: Board) -> None:
 @given(size=st.integers(min_value=2, max_value=7), data=st.data())
 def test_random_games_keep_invariants(size: int, data: st.DataObject) -> None:
     board = Board(size)
+    seen = {tuple(board.cells)}
     while not board.is_game_over() and board.move_number < size * size * 4:
         moves = board.legal_moves()
         before = board.copy()
         move = data.draw(st.sampled_from(moves))
         board.play(move)
         assert before.cells != board.cells or move == PASS
+        if move != PASS:
+            assert tuple(board.cells) not in seen
+            seen.add(tuple(board.cells))
         assert_invariants(board)
 
 

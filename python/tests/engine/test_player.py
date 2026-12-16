@@ -77,7 +77,7 @@ def test_uct_player_different_seed_gives_different_move(board: Board) -> None:
 def test_uct_player_captures_in_semeai() -> None:
     """genmoveは人間には答えが明らかな手を選ぶ。攻め合いで、パスではなく取る手を選ぶ。"""
     board = Board.from_str("""X X X X\nX O O .\nX O O X\nX X X X""")
-    player = UCTPlayer(num_simulations=len(board.legal_moves()) * 3, seed=42)
+    player = UCTPlayer(num_simulations=len(board.legal_moves()) * 10, seed=42)
     move = player.genmove(board, 7.5)
     assert move == board.xy_to_pos(3, 1)
 
@@ -153,7 +153,7 @@ def test_mcts_player_captures_in_semeai() -> None:
     board = Board.from_str("""X X X X\nX O O .\nX O O X\nX X X X""")
     player = MCTSPlayer(
         evaluator=DummyEvaluator(seed=42),
-        num_simulations=len(board.legal_moves()) * 3,
+        num_simulations=len(board.legal_moves()) * 10,
     )
     assert player.genmove(board, 7.5) == board.xy_to_pos(3, 1)
 

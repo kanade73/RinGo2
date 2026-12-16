@@ -4,7 +4,8 @@
 座標 ``(x, y)`` は 0 始まり・左上原点で、``pos = (y + 1) * width + (x + 1)``。
 行動番号は NN の policy と同じ並びの手の番号で、``action = y * size + x``、PASS は ``size * size``。
 
-ルール: 自殺手は禁止。コウは単純コウのみ。2連続パスで終局。手数の上限は持たない。
+ルール: 自殺手は禁止。超コウは位置的超コウ (石を置いて過去と同じ石の配置に戻す手は禁止。パスは常に合法)。
+2連続パスで終局。手数の上限は持たない。
 
 Attributes:
     Color: 色の型。
@@ -17,6 +18,7 @@ Attributes:
     MAX_SIZE: 盤サイズの最大値。
 """
 
+import random
 from typing import Final, Self
 
 type Color = int
@@ -30,6 +32,11 @@ PASS: Final = -1
 
 MIN_SIZE: Final = 2
 MAX_SIZE: Final = 19
+
+_ZOBRIST_RNG: Final = random.Random(0)
+_ZOBRIST: Final = [
+    [_ZOBRIST_RNG.getrandbits(64) for _ in range((MAX_SIZE + 2) ** 2)] for _ in range(3)
+]
 
 _TO_CHAR: Final = {EMPTY: ".", BLACK: "X", WHITE: "O"}
 _FROM_CHAR: Final = {".": EMPTY, "X": BLACK, "O": WHITE}
@@ -59,10 +66,14 @@ class Board:
         ko: ``to_play`` が打てないコウの点。なければ ``None``。
         passes: 連続パス数。
         move_number: 手数 (パスを含む)。
+        hash: 石の配置の Zobrist ハッシュ。手番は含まない。
+        history: これまでに現れた石の配置のハッシュ (現局面を含む)。
     """
 
     __slots__ = (
         "cells",
+        "hash",
+        "history",
         "ko",
         "move_number",
         "passes",
@@ -95,13 +106,15 @@ class Board:
         self.ko: int | None = None
         self.passes = 0
         self.move_number = 0
+        self.hash = 0
+        self.history: set[int] = {0}
 
     @classmethod
     def from_str(cls, text: str, to_play: Color = BLACK) -> Self:
         """文字列から盤面を作る。
 
         ``X`` は黒、``O`` は白、``.`` は空点。空白と空行は無視する。
-        呼吸点のない連は取り除かない。
+        呼吸点のない連は取り除かない。履歴はこの局面だけから始める。
 
         Args:
             text: 盤面の文字列。行数が路数になる。
@@ -122,7 +135,11 @@ class Board:
             for x, char in enumerate(row):
                 if char not in _FROM_CHAR:
                     raise ValueError(f"unknown character {char!r} at ({x}, {y})")
-                board.cells[board.xy_to_pos(x, y)] = _FROM_CHAR[char]
+                pos = board.xy_to_pos(x, y)
+                board.cells[pos] = _FROM_CHAR[char]
+                if board.cells[pos] != EMPTY:
+                    board.hash ^= _ZOBRIST[board.cells[pos]][pos]
+        board.history = {board.hash}
         board.to_play = to_play
         return board
 
@@ -141,6 +158,8 @@ class Board:
         new.ko = self.ko
         new.passes = self.passes
         new.move_number = self.move_number
+        new.hash = self.hash
+        new.history = self.history.copy()
         return new
 
     def xy_to_pos(self, x: int, y: int) -> int:
@@ -273,16 +292,26 @@ class Board:
             return False
         if pos == self.ko and color == self.to_play:
             return False
+        opp = opponent(color)
+        has_liberty = False
+        captured: set[int] = set()
         for n in self.neighbors(pos):
             c = self.cells[n]
             if c == EMPTY:
-                return True
-            if c == color:
-                if len(self.get_string(n)[1]) >= 2:
-                    return True
-            elif c == opponent(color) and len(self.get_string(n)[1]) == 1:
-                return True
-        return False
+                has_liberty = True
+            elif c == color:
+                if not has_liberty and len(self.get_string(n)[1]) >= 2:
+                    has_liberty = True
+            elif c == opp and n not in captured:
+                stones, liberties = self.get_string(n)
+                if len(liberties) == 1:
+                    captured |= stones
+        if not has_liberty and not captured:
+            return False
+        new_hash = self.hash ^ _ZOBRIST[color][pos]
+        for s in captured:
+            new_hash ^= _ZOBRIST[opp][s]
+        return new_hash not in self.history
 
     def play(self, pos: int, color: Color | None = None) -> None:
         """着手して局面を進める。
@@ -309,6 +338,7 @@ class Board:
 
         self.passes = 0
         self.cells[pos] = color
+        self.hash ^= _ZOBRIST[color][pos]
         captured: list[int] = []
         for n in self.neighbors(pos):
             if self.cells[n] == opp:
@@ -316,7 +346,9 @@ class Board:
                 if not liberties:
                     for s in stones:
                         self.cells[s] = EMPTY
+                        self.hash ^= _ZOBRIST[opp][s]
                     captured.extend(stones)
+        self.history.add(self.hash)
 
         self.ko = None
         if len(captured) == 1:
