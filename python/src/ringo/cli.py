@@ -57,6 +57,7 @@ def make_player(spec: str, seed: int | None) -> Player:
     ``mcts`` の ``eval`` は ``dummy`` か ``nn``。既定は ``dummy``。
     ``mcts`` の ``weights`` は ``eval=nn`` で読み込む重みのファイル。
     ``mcts`` の ``eyes`` は ``skip`` (自分の眼を木に入れない) か ``keep``。既定は ``skip``。
+    ``mcts`` の ``noise`` は根に混ぜるディリクレノイズの割合 (既定 0)、``alpha`` はその集中度 (既定 0.13)。
 
     Args:
         spec: プレイヤーの指定。
@@ -86,7 +87,7 @@ def make_player(spec: str, seed: int | None) -> Player:
             seed=seed,
         )
     elif name == "mcts":
-        allowed = {"sims", "c", "eval", "eyes", "weights"}
+        allowed = {"sims", "c", "eval", "eyes", "weights", "noise", "alpha"}
         eyes = options.get("eyes", "skip")
         if eyes not in ("skip", "keep"):
             raise ValueError(f"eyes must be skip or keep, got {eyes!r}")
@@ -95,6 +96,9 @@ def make_player(spec: str, seed: int | None) -> Player:
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.0)),
             skip_own_eyes=eyes == "skip",
+            noise_frac=float(options.get("noise", 0.0)),
+            noise_alpha=float(options.get("alpha", 0.13)),
+            seed=seed,
         )
     else:
         raise ValueError(f"unknown player {name!r}")

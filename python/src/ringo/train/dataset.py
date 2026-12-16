@@ -70,6 +70,7 @@ def jsonl_to_npz(input_path: str | Path, output_path: str | Path) -> None:
                 )
             size = game.size
             x, policy, value = game_to_arrays(game)
+            mx.eval(x, policy, value)
             inputs.append(x)
             policies.append(policy)
             values.append(value)

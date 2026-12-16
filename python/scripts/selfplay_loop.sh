@@ -5,7 +5,8 @@
 # 出力は runs/RUN_NAME/ に置く。途中で止めても、できているファイルは飛ばして再開する。
 # 環境変数で設定を変えられる (括弧内は既定値):
 #   GAMES (500)  SIMS (100)  TEMP_MOVES (10)  WORKERS (8)  WINDOW (3)  EPOCHS (3)
-#   VAL_GAMES (50)  VALUE_WEIGHT (0.25)  MATCH_GAMES (20)  EXTRA (プレイヤー指定に足す文字列)
+#   VAL_GAMES (50)  VALUE_WEIGHT (0.25)  MATCH_GAMES (20)  NOISE (0.25)  ALPHA (0.13)
+# ノイズと温度は自己対戦だけに使い、前の世代との対局には使わない。
 set -euo pipefail
 
 start=${1:?usage: selfplay_loop.sh START_WEIGHTS RUN_NAME [GENERATIONS]}
@@ -20,13 +21,14 @@ EPOCHS=${EPOCHS:-3}
 VAL_GAMES=${VAL_GAMES:-50}
 VALUE_WEIGHT=${VALUE_WEIGHT:-0.25}
 MATCH_GAMES=${MATCH_GAMES:-20}
-EXTRA=${EXTRA:-}
+NOISE=${NOISE:-0.25}
+ALPHA=${ALPHA:-0.13}
 
 dir=runs/$run
 mkdir -p "$dir"
 [ -f "$dir/gen-0.safetensors" ] || cp "$start" "$dir/gen-0.safetensors"
 
-player() { echo "mcts:sims=$SIMS,eval=nn,weights=$1$EXTRA"; }
+player() { echo "mcts:sims=$SIMS,eval=nn,weights=$1"; }
 
 for ((g = 1; g <= generations; g++)); do
     prev=$dir/gen-$((g - 1)).safetensors
@@ -35,7 +37,7 @@ for ((g = 1; g <= generations; g++)); do
     echo "=== generation $g ==="
     if [ ! -f "$games.done" ]; then
         rm -f "$games"
-        uv run ringo selfplay --player "$(player "$prev")" --games "$GAMES" --size 9 \
+        uv run ringo selfplay --player "$(player "$prev"),noise=$NOISE,alpha=$ALPHA" --games "$GAMES" --size 9 \
             --seed $((g * 100000)) --temp-moves "$TEMP_MOVES" --workers "$WORKERS" \
             --out "$games" | tail -n 1
         touch "$games.done"

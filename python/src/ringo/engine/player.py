@@ -132,6 +132,9 @@ class MCTSPlayer(Player):
         num_simulations: int = 1000,
         c: float = 1.0,
         skip_own_eyes: bool = True,
+        noise_frac: float = 0.0,
+        noise_alpha: float = 0.13,
+        seed: int | None = None,
     ) -> None:
         """プレイヤーを作る。
 
@@ -140,6 +143,9 @@ class MCTSPlayer(Player):
             num_simulations: シミュレーション回数。
             c: PUCTの計算に使用する定数。
             skip_own_eyes: 眼を埋める手を木から消すかどうか。
+            noise_frac: 根の事前確率に混ぜるディリクレノイズの割合。0 なら混ぜない。
+            noise_alpha: ディリクレ分布の集中度パラメータ。
+            seed: ノイズの乱数のシード。
         """
         if num_simulations < 1:
             raise ValueError("num_simulations must be at least 1")
@@ -147,6 +153,21 @@ class MCTSPlayer(Player):
         self.num_simulations = num_simulations
         self.c = c
         self.skip_own_eyes = skip_own_eyes
+        self.noise_frac = noise_frac
+        self.noise_alpha = noise_alpha
+        self.rng = random.Random(seed)
+
+    def add_root_noise(self, root: Node) -> None:
+        """根の子の事前確率にディリクレノイズを混ぜる。
+
+        Args:
+            root: 展開済みの根。
+        """
+        gammas = [self.rng.gammavariate(self.noise_alpha, 1.0) for _ in root.children]
+        total = sum(gammas)
+        for i, child in enumerate(root.children):
+            noise = gammas[i] / total
+            child.prior = (1 - self.noise_frac) * child.prior + self.noise_frac * noise
 
     def search(self, board: Board, komi: float) -> tuple[int, list[float]]:
         """MCTSで選んだ手と分布を返す。終局していればPASSを返す。
@@ -174,6 +195,8 @@ class MCTSPlayer(Player):
             if not board_copied.is_game_over():
                 priors, value = self.evaluator.evaluate(board_copied, komi)
                 expand(current, board_copied, priors, self.skip_own_eyes)
+                if current is root and self.noise_frac > 0:
+                    self.add_root_noise(root)
                 value = -value
             else:
                 black_value = 1.0 if score(board_copied, komi) > 0 else -1.0

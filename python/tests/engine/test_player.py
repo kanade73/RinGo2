@@ -4,6 +4,7 @@ import pytest
 
 from ringo.core.board import BLACK, PASS, WHITE, Board
 from ringo.engine.evaluator import DummyEvaluator, Evaluator
+from ringo.engine.mcts import Node, expand
 from ringo.engine.player import MCTSPlayer, RandomPlayer, UCTPlayer
 
 
@@ -97,6 +98,35 @@ def test_uct_player_raise_value_error_when_num_simulations_is_zero() -> None:
 
 
 # --- MCTSPlayer ---
+
+
+def root_priors_after_noise(noise_frac: float, seed: int) -> list[float]:
+    """3路盤の根にノイズを混ぜ、パスを含む各手の事前確率を返す。"""
+    board = Board(3)
+    root = Node(PASS, None)
+    expand(root, board, priors=[0.55] + [0.05] * 9)
+    player = MCTSPlayer(DummyEvaluator(), noise_frac=noise_frac, seed=seed)
+    player.add_root_noise(root)
+    return [child.prior for child in root.children]
+
+
+def test_zero_noise_preserves_priors() -> None:
+    """ノイズの割合が0なら各手の事前確率は変わらない。"""
+    assert root_priors_after_noise(0.0, seed=42) == [0.55] + [0.05] * 9
+
+
+def test_root_noise_preserves_probability_distribution() -> None:
+    """ノイズを混ぜても事前確率の合計は1で、各手の確率は非負になる。"""
+    priors = root_priors_after_noise(0.25, seed=42)
+    assert sum(priors) == pytest.approx(1.0)
+    assert all(p >= 0 for p in priors)
+
+
+def test_root_noise_is_reproducible_with_same_seed() -> None:
+    """同じシードでノイズを混ぜると、各手の事前確率が同じ値に変化する。"""
+    priors = root_priors_after_noise(0.25, seed=42)
+    assert priors != [0.55] + [0.05] * 9
+    assert priors == root_priors_after_noise(0.25, seed=42)
 
 
 @pytest.fixture
