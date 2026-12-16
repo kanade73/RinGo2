@@ -275,6 +275,42 @@ def test_is_eye_returns_true_for_edge_eye() -> None:
     assert is_eye(board, board.xy_to_pos(2, 1), BLACK) is True
 
 
+def test_is_eye_rejects_center_false_eye() -> None:
+    """中央で斜めに白石が2つあると黒の偽眼になる。"""
+    board = Board.from_str("""
+        . . . . .
+        . O X . .
+        . X . X .
+        . . X O .
+        . . . . .
+    """)
+    assert not is_eye(board, board.xy_to_pos(2, 2), BLACK)
+
+
+def test_is_eye_allows_one_diagonal_opponent_in_center() -> None:
+    """中央で斜めの白石が1つなら黒の眼になる。"""
+    board = Board.from_str("""
+        . . . . .
+        . O X . .
+        . X . X .
+        . . X . .
+        . . . . .
+    """)
+    assert is_eye(board, board.xy_to_pos(2, 2), BLACK)
+
+
+def test_is_eye_rejects_edge_false_eye() -> None:
+    """辺では斜めに白石が1つあると黒の偽眼になる。"""
+    board = Board.from_str("X . X\nO X .\n. . .")
+    assert not is_eye(board, board.xy_to_pos(1, 0), BLACK)
+
+
+def test_is_eye_rejects_corner_false_eye() -> None:
+    """隅では斜めに白石があると黒の偽眼になる。"""
+    board = Board.from_str(". X .\nX O .\n. . .")
+    assert not is_eye(board, board.xy_to_pos(0, 0), BLACK)
+
+
 def test_is_eye_returns_false_when_neighbor_is_opponent() -> None:
     """隣に相手の石があるとFalse。"""
     board = Board.from_str("""X O X\nX . X\nX X X""")

@@ -152,7 +152,17 @@ def is_eye(board: Board, pos: int, color: Color) -> bool:
         眼ならTrue。眼でなければFalse。
     """
     assert board.cells[pos] == EMPTY
-    return all(board.cells[n] in (color, OFF_BOARD) for n in board.neighbors(pos))
+    if any(board.cells[n] not in (color, OFF_BOARD) for n in board.neighbors(pos)):
+        return False
+
+    w = board.width
+    diagonals = [board.cells[n] for n in (pos - w - 1, pos - w + 1, pos + w - 1, pos + w + 1)]
+    enemy_count = diagonals.count(opponent(color))
+    off_board_count = diagonals.count(OFF_BOARD)
+    # 辺と隅では斜めに相手の石が1つでもあれば偽眼。
+    if off_board_count > 0:
+        return enemy_count == 0
+    return enemy_count <= 1
 
 
 def rollout(board: Board, komi: float, rng: random.Random) -> float:
