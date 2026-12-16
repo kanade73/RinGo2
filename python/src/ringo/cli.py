@@ -19,7 +19,9 @@ from ringo.train.selfplay import SelfPlayGame, play_selfplay_game
 from ringo.train.train import train
 
 
-def make_evaluator(name: str, seed: int | None, weights: str | None = None) -> Evaluator:
+def make_evaluator(
+    name: str, seed: int | None, weights: str | None = None, arch: str | None = None
+) -> Evaluator:
     """名前から評価器を作る。
 
     ``dummy`` は一様な事前確率と rollout、``nn`` は NN。``nn`` は ``weights`` がなければ学習していない重み。
@@ -28,21 +30,24 @@ def make_evaluator(name: str, seed: int | None, weights: str | None = None) -> E
         name: ``dummy`` または ``nn``。
         seed: 乱数のシード。``nn`` では重みの初期値に使う。
         weights: ``nn`` で読み込む重みのファイル (``save_weights`` の出力)。
+        arch: ``nn`` のアーキテクチャ。``resnet`` か ``transformer``。既定は ``resnet``。
 
     Returns:
         評価器。
 
     Raises:
-        ValueError: 不明な名前、または ``dummy`` に ``weights`` を渡した。
+        ValueError: 不明な名前、または ``dummy`` に ``weights`` か ``arch`` を渡した。
     """
     if name == "dummy":
         if weights is not None:
             raise ValueError("weights needs eval=nn")
+        if arch is not None:
+            raise ValueError("arch needs eval=nn")
         return DummyEvaluator(seed)
     if name == "nn":
         if seed is not None:
             mx.random.seed(seed)
-        network = RinGoNetwork()
+        network = RinGoNetwork(arch=arch or "resnet")
         if weights is not None:
             network.load_weights(weights)
         return NNEvaluator(network)
@@ -56,6 +61,7 @@ def make_player(spec: str, seed: int | None) -> Player:
     例: ``random``、``uct:sims=200,c=1.4``、``mcts:sims=200,c=1.0,eval=nn,eyes=keep``。
     ``mcts`` の ``eval`` は ``dummy`` か ``nn``。既定は ``dummy``。
     ``mcts`` の ``weights`` は ``eval=nn`` で読み込む重みのファイル。
+    ``mcts`` の ``arch`` は ``eval=nn`` のアーキテクチャ。``resnet`` (既定) か ``transformer``。
     ``mcts`` の ``eyes`` は ``skip`` (自分の眼を木に入れない) か ``keep``。既定は ``skip``。
     ``mcts`` の ``noise`` は根に混ぜるディリクレノイズの割合 (既定 0)、``alpha`` はその集中度 (既定 0.13)。
 
@@ -87,12 +93,14 @@ def make_player(spec: str, seed: int | None) -> Player:
             seed=seed,
         )
     elif name == "mcts":
-        allowed = {"sims", "c", "eval", "eyes", "weights", "noise", "alpha"}
+        allowed = {"sims", "c", "eval", "eyes", "weights", "arch", "noise", "alpha"}
         eyes = options.get("eyes", "skip")
         if eyes not in ("skip", "keep"):
             raise ValueError(f"eyes must be skip or keep, got {eyes!r}")
         player = MCTSPlayer(
-            evaluator=make_evaluator(options.get("eval", "dummy"), seed, options.get("weights")),
+            evaluator=make_evaluator(
+                options.get("eval", "dummy"), seed, options.get("weights"), options.get("arch")
+            ),
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.0)),
             skip_own_eyes=eyes == "skip",
@@ -287,7 +295,7 @@ def cmd_train(args: argparse.Namespace) -> None:
     )
     if args.seed is not None:
         mx.random.seed(args.seed)
-    network = RinGoNetwork()
+    network = RinGoNetwork(arch=args.arch, size=train_x.shape[1])
     if args.init is not None:
         network.load_weights(args.init)
     best = train(
@@ -365,6 +373,9 @@ def main(argv: list[str] | None = None) -> None:
     train_cmd.add_argument("--lr", type=float, default=1e-3)
     train_cmd.add_argument("--value-weight", type=float, default=1.0, help="weight for value loss")
     train_cmd.add_argument("--init", default=None, help="start from these weights")
+    train_cmd.add_argument(
+        "--arch", choices=["resnet", "transformer"], default="resnet", help="network architecture"
+    )
     train_cmd.add_argument("--seed", type=int, default=None)
     train_cmd.set_defaults(func=cmd_train)
 
