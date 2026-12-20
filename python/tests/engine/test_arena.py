@@ -13,6 +13,7 @@ from ringo.engine.arena import (
     MatchResult,
     elo_diff,
     play_game,
+    random_opening,
     run_match,
     wilson_interval,
 )
@@ -44,15 +45,15 @@ class MutatingPlayer(Player):
 
 
 def test_two_passes_end_game_with_komi_only() -> None:
-    diff, moves = play_game(PassPlayer(), PassPlayer(), size=5, komi=7.5)
+    diff, history = play_game(PassPlayer(), PassPlayer(), size=5, komi=7.5)
     assert diff == -7.5
-    assert moves == 2
+    assert history == (PASS, PASS)
 
 
 def test_random_game_finishes() -> None:
-    diff, moves = play_game(RandomPlayer(0), RandomPlayer(1), size=5, komi=0.5)
+    diff, history = play_game(RandomPlayer(0), RandomPlayer(1), size=5, komi=0.5)
     assert diff != 0
-    assert 0 < moves <= 5 * 5 * 2
+    assert 0 < len(history) <= 5 * 5 * 2
 
 
 def test_illegal_move_raises() -> None:
@@ -61,8 +62,8 @@ def test_illegal_move_raises() -> None:
 
 
 def test_player_gets_copy_of_board() -> None:
-    diff, moves = play_game(MutatingPlayer(), PassPlayer(), size=5, komi=7.5)
-    assert moves == 2
+    diff, history = play_game(MutatingPlayer(), PassPlayer(), size=5, komi=7.5)
+    assert len(history) == 2
     assert diff == -7.5
 
 
@@ -88,8 +89,33 @@ def test_players_receive_komi() -> None:
 
 
 def test_max_moves_stops_game() -> None:
-    _, moves = play_game(StonePlayer(), StonePlayer(), size=5, komi=0.5, max_moves=3)
-    assert moves == 3
+    _, history = play_game(StonePlayer(), StonePlayer(), size=5, komi=0.5, max_moves=3)
+    assert len(history) == 3
+
+
+def test_opening_is_played_first() -> None:
+    board = Board(5)
+    opening = (board.xy_to_pos(2, 2), board.xy_to_pos(1, 1))
+    _, history = play_game(PassPlayer(), PassPlayer(), size=5, komi=0.5, opening=opening)
+    assert history == (*opening, PASS, PASS)
+
+
+def test_illegal_opening_raises() -> None:
+    board = Board(5)
+    center = board.xy_to_pos(2, 2)
+    with pytest.raises(ValueError, match="opening"):
+        play_game(PassPlayer(), PassPlayer(), size=5, komi=0.5, opening=(center, center))
+
+
+def test_random_opening_is_legal_and_reproducible() -> None:
+    opening = random_opening(5, 6, random.Random(0))
+    assert len(opening) == 6
+    assert PASS not in opening
+    assert opening == random_opening(5, 6, random.Random(0))
+    board = Board(5)
+    for move in opening:
+        assert board.is_legal(move)
+        board.play(move)
 
 
 # --- run_match ---
@@ -119,6 +145,26 @@ def test_on_game_called_per_game() -> None:
 )
 def test_a_wins(a_is_black: bool, score: float, a_wins: bool) -> None:
     assert GameRecord(a_is_black, score, 10, 0.0).a_wins is a_wins
+
+
+def test_random_moves_pair_games_with_same_opening() -> None:
+    result = run_match(PassPlayer(), PassPlayer(), 4, 5, 0.5, seed=0, random_moves=3)
+    openings = [r.history[:3] for r in result.records]
+    assert openings[0] == openings[1]
+    assert openings[2] == openings[3]
+    assert openings[0] != openings[2]
+
+
+def test_distinct_as_counts_unique_histories() -> None:
+    records = (
+        GameRecord(True, 1.0, 2, 0.0, (PASS, PASS)),
+        GameRecord(True, 1.0, 2, 0.0, (PASS, PASS)),
+        GameRecord(True, 1.0, 3, 0.0, (0, PASS, PASS)),
+        GameRecord(False, 1.0, 2, 0.0, (PASS, PASS)),
+    )
+    result = MatchResult(records)
+    assert result.distinct_as(black=True) == 2
+    assert result.distinct_as(black=False) == 1
 
 
 def test_empty_match() -> None:

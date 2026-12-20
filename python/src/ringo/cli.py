@@ -168,6 +168,7 @@ def cmd_match(args: argparse.Namespace) -> None:
         max_moves=args.max_moves,
         temp_moves=args.temp_moves,
         seed=args.seed,
+        random_moves=args.random_moves,
     )
     rate = result.wins / result.games
     low, high = wilson_interval(result.wins, result.games)
@@ -177,6 +178,10 @@ def cmd_match(args: argparse.Namespace) -> None:
     print(f"B = {args.b}")
     print(f"A wins {result.wins}/{result.games} = {rate:.1%}  (95% CI {low:.1%} - {high:.1%})")
     print(f"  as black {black_wins}/{black_games}, as white {white_wins}/{white_games}")
+    print(
+        f"  distinct games as black {result.distinct_as(black=True)}/{black_games}, "
+        f"as white {result.distinct_as(black=False)}/{white_games}"
+    )
     print(f"Elo diff {elo_diff(rate):+.0f}  (CI {elo_diff(low):+.0f} - {elo_diff(high):+.0f})")
 
 
@@ -334,7 +339,16 @@ def main(argv: list[str] | None = None) -> None:
     match.add_argument("--seed", type=int, default=None)
     match.add_argument("--max-moves", type=positive_int, default=None, help="default: size*size*2")
     match.add_argument(
-        "--temp-moves", type=int, default=0, help="mcts players sample the first N moves by visits"
+        "--temp-moves",
+        type=int,
+        default=0,
+        help="mcts players sample N moves by visits after the random opening",
+    )
+    match.add_argument(
+        "--random-moves",
+        type=int,
+        default=0,
+        help="start each pair of games (colors swapped) from N uniformly random moves",
     )
     match.set_defaults(func=cmd_match)
 
