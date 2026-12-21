@@ -307,6 +307,25 @@ def test_make_player_rejects_weights_for_dummy(tmp_path) -> None:
         make_player(f"mcts:weights={tmp_path / 'w.safetensors'}", 0)
 
 
+def test_make_player_loads_transformer_weights(tmp_path) -> None:
+    mx.random.seed(123)
+    network = RinGoNetwork(arch="transformer")
+    path = tmp_path / "w.safetensors"
+    network.save_weights(str(path))
+    expected = NNEvaluator(network).evaluate(Board(9), 7.5)
+
+    player = make_player(f"mcts:eval=nn,arch=transformer,weights={path}", 0)
+    assert isinstance(player, MCTSPlayer)
+    priors, value = player.evaluator.evaluate(Board(9), 7.5)
+    assert priors == pytest.approx(expected[0], abs=1e-6)
+    assert value == pytest.approx(expected[1], abs=1e-6)
+
+
+def test_make_player_rejects_arch_for_dummy() -> None:
+    with pytest.raises(ValueError, match="arch"):
+        make_player("mcts:arch=transformer", 0)
+
+
 def test_make_player_rejects_mismatched_weights(tmp_path) -> None:
     path = tmp_path / "w.safetensors"
     RinGoNetwork(channels=16).save_weights(str(path))

@@ -6,7 +6,7 @@
 # 環境変数で設定を変えられる (括弧内は既定値):
 #   GAMES (500)  SIMS (100)  TEMP_MOVES (10)  WORKERS (8)  WINDOW (3)  EPOCHS (3)
 #   VAL_GAMES (50)  VALUE_WEIGHT (0.25)  MATCH_GAMES (20)  NOISE (0.25)  ALPHA (0.13)
-#   MATCH_TEMP_MOVES (4)
+#   MATCH_TEMP_MOVES (4)  ARCH (resnet)
 # ノイズは自己対戦だけに使う。前の世代との対局は、同じ棋譜の繰り返しを避けるため
 # 最初の MATCH_TEMP_MOVES 手だけ訪問数に比例して選ぶ。
 set -euo pipefail
@@ -24,6 +24,7 @@ VAL_GAMES=${VAL_GAMES:-50}
 VALUE_WEIGHT=${VALUE_WEIGHT:-0.25}
 MATCH_GAMES=${MATCH_GAMES:-20}
 MATCH_TEMP_MOVES=${MATCH_TEMP_MOVES:-4}
+ARCH=${ARCH:-resnet}
 NOISE=${NOISE:-0.25}
 ALPHA=${ALPHA:-0.13}
 
@@ -31,7 +32,7 @@ dir=runs/$run
 mkdir -p "$dir"
 [ -f "$dir/gen-0.safetensors" ] || cp "$start" "$dir/gen-0.safetensors"
 
-player() { echo "mcts:sims=$SIMS,eval=nn,weights=$1"; }
+player() { echo "mcts:sims=$SIMS,eval=nn,arch=$ARCH,weights=$1"; }
 
 for ((g = 1; g <= generations; g++)); do
     prev=$dir/gen-$((g - 1)).safetensors
@@ -50,7 +51,7 @@ for ((g = 1; g <= generations; g++)); do
         first=$((g - WINDOW + 1 > 1 ? g - WINDOW + 1 : 1))
         : > "$data"
         for ((k = first; k <= g; k++)); do cat "$dir/selfplay-$k.jsonl" >> "$data"; done
-        uv run ringo train --data "$data" --out "$weights" --init "$prev" \
+        uv run ringo train --data "$data" --out "$weights" --init "$prev" --arch "$ARCH" \
             --epochs "$EPOCHS" --val-games "$VAL_GAMES" --value-weight "$VALUE_WEIGHT" \
             --seed "$g" | tee "$dir/train-$g.log"
         rm -f "$data"
