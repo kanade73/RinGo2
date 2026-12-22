@@ -23,6 +23,7 @@ dev = [
     "mutmut>=3.10.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.6",
     "ty>=1.2.0",
 ]
@@ -64,10 +65,10 @@ include = ["src", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--import-mode=importlib"]
+addopts = ["--import-mode=importlib", "-n4"]
 markers = ["e2e: runs the installed CLI in a subprocess"]
 
 [tool.mutmut]
 source_paths = ["src/"]
 do_not_mutate = ["src/ringo/cli.py"]
-pytest_add_cli_args = ["-m", "not e2e", "-p", "no:cacheprovider"]
+pytest_add_cli_args = ["-m", "not e2e", "-p", "no:cacheprovider", "-n0"]
