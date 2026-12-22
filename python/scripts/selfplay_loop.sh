@@ -6,9 +6,10 @@
 # 環境変数で設定を変えられる (括弧内は既定値):
 #   GAMES (500)  SIMS (100)  TEMP_MOVES (10)  WORKERS (8)  WINDOW (3)  EPOCHS (3)
 #   VAL_GAMES (50)  VALUE_WEIGHT (0.25)  MATCH_GAMES (20)  NOISE (0.25)  ALPHA (0.13)
-#   MATCH_TEMP_MOVES (4)  ARCH (resnet)
+#   MATCH_RANDOM_MOVES (4)  MATCH_TEMP_MOVES (4)  ARCH (resnet)
 # ノイズは自己対戦だけに使う。前の世代との対局は、同じ棋譜の繰り返しを避けるため
-# 最初の MATCH_TEMP_MOVES 手だけ訪問数に比例して選ぶ。
+# 最初の MATCH_RANDOM_MOVES 手を一様ランダムに打ち (色を入れ替えた2局で共通)、
+# 続く MATCH_TEMP_MOVES 手を訪問数に比例して選ぶ。
 set -euo pipefail
 
 start=${1:?usage: selfplay_loop.sh START_WEIGHTS RUN_NAME [GENERATIONS]}
@@ -23,6 +24,7 @@ EPOCHS=${EPOCHS:-3}
 VAL_GAMES=${VAL_GAMES:-50}
 VALUE_WEIGHT=${VALUE_WEIGHT:-0.25}
 MATCH_GAMES=${MATCH_GAMES:-20}
+MATCH_RANDOM_MOVES=${MATCH_RANDOM_MOVES:-4}
 MATCH_TEMP_MOVES=${MATCH_TEMP_MOVES:-4}
 ARCH=${ARCH:-resnet}
 NOISE=${NOISE:-0.25}
@@ -59,8 +61,8 @@ for ((g = 1; g <= generations; g++)); do
     if [ "$MATCH_GAMES" -gt 0 ] && [ ! -f "$dir/match-$g.log" ]; then
         uv run ringo match --a "$(player "$weights")" --b "$(player "$prev")" \
             --games "$MATCH_GAMES" --size 9 --seed "$g" \
-            --temp-moves "$MATCH_TEMP_MOVES" > "$dir/match-$g.log.tmp"
+            --random-moves "$MATCH_RANDOM_MOVES" --temp-moves "$MATCH_TEMP_MOVES" > "$dir/match-$g.log.tmp"
         mv "$dir/match-$g.log.tmp" "$dir/match-$g.log"
-        grep "wins" "$dir/match-$g.log"
+        grep -E "wins|distinct" "$dir/match-$g.log"
     fi
 done
