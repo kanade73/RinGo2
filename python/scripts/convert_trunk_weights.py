@@ -10,6 +10,8 @@ from pathlib import Path
 
 import mlx.core as mx
 
+from ringo.model.mlx_utils import load_arrays
+
 TRUNK_PREFIXES = ("stem_", "blocks.")
 
 
@@ -40,8 +42,7 @@ def main() -> None:
     src, dst = Path(sys.argv[1]), Path(sys.argv[2])
     if dst.exists():
         sys.exit(f"{dst} already exists")
-    weights = mx.load(str(src))
-    assert isinstance(weights, dict)
+    weights = load_arrays(src)
     mx.save_safetensors(str(dst), convert(weights))
     print(f"{src} -> {dst} ({len(weights)} arrays)")
 

@@ -1,12 +1,13 @@
 """NN評価器の実装。"""
 
-from typing import cast, override
+from typing import override
 
 import mlx.core as mx
 
 from ringo.core.board import Board
 from ringo.engine.evaluator import Evaluator
 from ringo.model.features import encode_board
+from ringo.model.mlx_utils import to_float, to_float_list
 from ringo.model.network import RinGoNetwork
 
 
@@ -43,6 +44,6 @@ class NNEvaluator(Evaluator):
             mask[board.pos_to_action(move)] = True
         masked_logits = mx.where(mx.array(mask), logits, -mx.inf)
         probs = mx.softmax(masked_logits)
-        prior = cast(list[float], probs.tolist())
-        v = float(value[0])
+        prior = to_float_list(probs)
+        v = to_float(value[0])
         return prior, v
