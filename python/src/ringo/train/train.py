@@ -2,12 +2,12 @@
 
 import math
 from pathlib import Path
-from typing import cast
 
 import mlx.core as mx
 import mlx.nn as nn
 import mlx.optimizers as optim
 
+from ringo.model.mlx_utils import to_float
 from ringo.model.network import RinGoNetwork
 
 
@@ -96,9 +96,9 @@ def train(
             optimizer.update(model, grads)
             mx.eval(model.parameters(), optimizer.state)
             b = idx.shape[0]
-            total += loss.item() * b
-            p_total += p_loss.item() * b
-            v_total += v_loss.item() * b
+            total += to_float(loss) * b
+            p_total += to_float(p_loss) * b
+            v_total += to_float(v_loss) * b
         print(
             f"epoch {epoch + 1}: loss {total / n:.4f}"
             f" (policy {p_total / n:.4f}, value {v_total / n:.4f})"
@@ -115,7 +115,7 @@ def train(
             f" best {best:.4f}"
         )
         if val_loss < best:
-            best = cast(float, val_loss.item())
+            best = to_float(val_loss)
             Path(path).parent.mkdir(parents=True, exist_ok=True)
             model.save_weights(str(path))
     return best

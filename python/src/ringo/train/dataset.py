@@ -6,6 +6,7 @@ import mlx.core as mx
 
 from ringo.core.board import BLACK, Board
 from ringo.model.features import NUM_PLANES, encode_board
+from ringo.model.mlx_utils import load_arrays
 from ringo.train.selfplay import SelfPlayGame
 
 
@@ -84,7 +85,7 @@ def jsonl_to_npz(input_path: str | Path, output_path: str | Path) -> None:
     )
 
 
-def load_npz(path: Path | str) -> tuple[mx.array, mx.array, mx.array]:
+def load_npz(path: Path) -> tuple[mx.array, mx.array, mx.array]:
     """.npzファイルを読み込んで(inputs, policy, value)を返す。
 
     Args:
@@ -93,9 +94,7 @@ def load_npz(path: Path | str) -> tuple[mx.array, mx.array, mx.array]:
     Returns:
         (inputs, policy, value)の3つ。
     """
-    arrays = mx.load(str(path))
-    if not isinstance(arrays, dict):
-        raise ValueError("dictではありません。")
+    arrays = load_arrays(path)
     inputs = arrays["inputs"]
     policy = arrays["policy"]
     value = arrays["value"]

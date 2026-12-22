@@ -2,7 +2,9 @@ import math
 from pathlib import Path
 
 import mlx.core as mx
+import mlx.nn as nn
 import pytest
+from mlx.utils import tree_flatten
 
 from ringo.core.board import Board
 from ringo.model.features import encode_board
@@ -67,3 +69,22 @@ def test_train_uses_value_weight_for_training_and_validation(tmp_path: Path) -> 
     assert float(model.value_fc2.bias[0]) == 0.0
     _, policy_loss, _ = loss_fn(model, inputs, policy, value)
     assert best == pytest.approx(float(policy_loss))
+
+
+def test_value_and_grad_preserves_loss_tuple_and_parameter_names() -> None:
+    """nn.value_and_grad の戻り値の形は型で検査できないため、テストで守る。"""
+    model = RinGoNetwork(channels=8, num_blocks=1)
+    board = Board(3)
+    inputs = encode_board(board)[None]
+    policy = mx.ones((1, board.num_actions)) / board.num_actions
+    value = mx.array([1.0])
+    value_weight = 0.25
+
+    loss_and_grad = nn.value_and_grad(model, loss_fn)
+    (loss, p_loss, v_loss), grads = loss_and_grad(model, inputs, policy, value, value_weight)
+
+    assert loss.size == p_loss.size == v_loss.size == 1
+    assert float(loss) == pytest.approx(float(p_loss) + value_weight * float(v_loss))
+    assert {name for name, _ in tree_flatten(grads)} == {
+        name for name, _ in tree_flatten(model.trainable_parameters())
+    }
