@@ -5,6 +5,8 @@ description = "Go engine"
 requires-python = ">=3.12"
 dependencies = [
     "mlx>=0.32.5",
+    # Linux の mlx は本体が別パッケージ (CI で使う)
+    "mlx[cpu]>=0.32.5; sys_platform == 'linux'",
 ]
 
 [project.scripts]
