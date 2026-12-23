@@ -1,19 +1,13 @@
 # RinGo2
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue?logo=python&logoColor=white)
-[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 ## 概要
 
 RinGo2はコンピュータ囲碁のプロジェクトで、 Apple Silicon 上で強い囲碁プログラムを目指します。
-個人の学習用途でもあるため、まず人間が Python で実装します。その後 Apple Silicon の性能をフルに活かすためにエージェントがC++に移植します。
 
 ## 現状
-- UCT-MCTSの実装を終えました。(v0.1-uct) 9路・sims=100 で random に 19/20（95%、95%信頼区間 76.4–99.1%）
-- NNなしのPUCT-MCTSの実装を終えました。(v0.2-puct) 9路・sims=100 で random に 19/20（95%、95%信頼区間 76.4–99.1%）、UCT に 12/20
-- 学習していないNNを評価器にしたPUCT-MCTSの実装を終えました。(v0.3-nn-eval) 9路で最後まで対局できることを確認しました。学習前のため random に 1/10
-- v0.2 の自己対戦をまねて NN を学習しました（v0.4 はタグなし）。v0.2 には 7/20 でした。弱い自己対戦の勝敗ラベルでは序盤の value が学べず、「教師をまねて教師に勝つ」という目標が、ラベルの質という本質的な問題に合っていなかったと分かりました。
-- NN 自身の自己対戦で10世代を重ねました。(v0.5-selfplay) 9路・sims=100 で、10世代目が0世代目（v0.4 の NN）に 38/40（95%、95%信頼区間 83.5–98.6%）、黒番 18/20・白番 20/20。v0.2 にも 40/40（95%信頼区間 91.2–100%）。
+最新版は v1.0-baseline です。9路・sims=100 で、Transformer が ResNet の10世代目に 19/100（95%信頼区間 12.5–27.8%）。
+これまでの版と結果は [Releases](https://github.com/kanade73/RinGo2/releases) にあります。
 
 ## インストール
 リポジトリのルートから `python/` に移動し、依存関係をインストールします。
@@ -50,12 +44,48 @@ quit
 EOF
 ```
 
-### 自己対戦で世代を重ねる (`scripts/selfplay_loop.sh`)
+### 学習済みの重みで対局させる
 
-最初の重みから、自己対戦 → 学習 → 前の世代との対局 を世代ごとに繰り返します。次の例では、`runs/v0.5/` に10世代分の自己対戦・重み・ログを書き出します。途中で止めても、同じコマンドで続きから再開します。局数やシミュレーション回数は環境変数で変えられます（スクリプト冒頭を参照）。
+v1.0 の重みを [Releases](https://github.com/kanade73/RinGo2/releases/tag/v1.0-baseline) からダウンロードし、`checkpoints/` に置きます。
 
 ```sh
-scripts/selfplay_loop.sh checkpoints/v0.4-clean.safetensors v0.5 10
+mkdir -p checkpoints
+base=https://github.com/kanade73/RinGo2/releases/download/v1.0-baseline
+curl -fL -o checkpoints/v1.0-transformer-gen20.safetensors "$base/v1.0-transformer-gen20.safetensors"
+curl -fL -o checkpoints/v1.0-target-resnet-gen10.safetensors "$base/v1.0-target-resnet-gen10.safetensors"
+```
+
+`eval=nn` でNNを評価器にし、`weights=` に重みのファイル、`arch=` にその重みのモデル（`resnet` か `transformer`、既定値は `resnet`）を指定します。次の例では、Transformer と ResNet を2局対戦させます。`ringo gtp` の `--player` にも同じ書き方が使えます。
+
+```sh
+uv run ringo match \
+  --a mcts:sims=100,eval=nn,arch=transformer,weights=checkpoints/v1.0-transformer-gen20.safetensors \
+  --b mcts:sims=100,eval=nn,arch=resnet,weights=checkpoints/v1.0-target-resnet-gen10.safetensors \
+  --size 9 --games 2 --seed 42 --random-moves 4
+```
+
+### 自己対戦で世代を重ねる (`scripts/selfplay_loop.sh`)
+
+初期重みから、自己対戦 → 学習 → 前の世代との対局を世代ごとに繰り返します。まず、現行モデルの9路盤用のランダムな初期重みを生成します。
+
+```sh
+mkdir -p checkpoints
+uv run python - <<'PY'
+import mlx.core as mx
+
+from ringo.model.network import RinGoNetwork
+
+mx.random.seed(42)
+for arch in ("resnet", "transformer"):
+    RinGoNetwork(arch=arch, size=9).save_weights(f"checkpoints/{arch}-init.safetensors")
+PY
+```
+
+使いたいモデルに対応するコマンドを実行します。10世代分の自己対戦・重み・ログは、それぞれ `runs/resnet-example/` と `runs/transformer-example/` に書き出されます。途中で止めても、同じ自己対戦コマンドで続きから再開できます。局数やシミュレーション回数は環境変数で変えられます（スクリプト冒頭を参照）。
+
+```sh
+scripts/selfplay_loop.sh checkpoints/resnet-init.safetensors resnet-example 10
+ARCH=transformer scripts/selfplay_loop.sh checkpoints/transformer-init.safetensors transformer-example 10
 ```
 
 ## 構成
@@ -91,13 +121,10 @@ uv run ty check             # 型チェック
 uv run pytest               # テストスイートの実行
 ```
 
-## ロードマップ
-### 実装(~v1.0)
-AlphaZero 型のエンジンを一通り動くように作ります。
-- ~~**v0.4-imitation** v0.2 の自己対戦をまねてNNを学習し、v0.2 に勝ち越す。~~ 目標の立て方が合っていなかったため、ラベルの質を上げる v0.5 に引き継ぎました。
-- ~~**v0.5-selfplay** NN自身の自己対戦で世代を重ね、世代が進むほど強くなる。~~ 達成しました。
-- **v1.0-baseline** C++に移植し、以降の実験の基準にする。
+## 今後
+v1.0 を基準に、変更ごとに強さを測って比べます。
+- 目標: Transformer で、ResNet の10世代目に勝ち越す（v1.0 では 19/100）。
+- C++ への移植は、ネットワークの形が固まってから行います。
 
-### 強化(v1.0~)
-v1.0 を最初の基準にして変更ごとに強さを測って比べます。
-- 例: 入力特徴（履歴など）、ネットワークの大きさ、探索の工夫
+## ライセンス
+[MIT License](LICENSE)
