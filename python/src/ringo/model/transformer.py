@@ -151,7 +151,7 @@ class TransformerTrunk(nn.Module):
 
         Args:
             x: 入力特徴量。形状(N, H, W, NUM_PLANES)
-            bias: スコアに足す相対位置バイアス。形状(H, L, L)。Noneなら足さない。
+
         Returns:
             TransformerTrunkの出力。形状(N, H, W, dims)
         """

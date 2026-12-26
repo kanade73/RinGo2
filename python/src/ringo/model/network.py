@@ -49,7 +49,6 @@ class RinGoNetwork(nn.Module):
 
         Args:
             x: encode_board の出力にバッチの軸を足したもの。(N, size, size, NUM_PLANES)
-            bias: スコアに足す相対位置バイアス。形状(H, L, L)。Noneなら足さない。
 
         Returns:
             policy: Policyのロジット。(N, size*size+1)
