@@ -39,6 +39,8 @@ class RinGoNetwork(nn.Module):
             self.trunk = ResNetTrunk(channels, num_blocks, num_planes)
         elif arch == "transformer":
             self.trunk = TransformerTrunk(channels, num_heads, num_blocks, size)
+        elif arch == "transformer-d4":
+            self.trunk = TransformerTrunk(channels, num_heads, num_blocks, size, position="d4")
         else:
             raise ValueError(f"unknown arch! {arch}")
 
