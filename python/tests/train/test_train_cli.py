@@ -53,11 +53,12 @@ def test_train_command_saves_loadable_weights(tmp_path, games) -> None:
     assert value.shape == (1,)
 
 
-def test_train_command_trains_transformer(tmp_path, games) -> None:
+@pytest.mark.parametrize("arch", ["transformer", "transformer-d4"])
+def test_train_command_trains_transformer(tmp_path, games, arch) -> None:
     out = tmp_path / "w.safetensors"
     common = ["--data", str(games), "--val-games", "1", "--epochs", "1", "--seed", "0"]
-    main(["train", *common, "--out", str(out), "--arch", "transformer"])
-    network = RinGoNetwork(arch="transformer", size=5)
+    main(["train", *common, "--out", str(out), "--arch", arch])
+    network = RinGoNetwork(arch=arch, size=5)
     network.load_weights(str(out))
     policy, value = network(mx.zeros((1, 5, 5, NUM_PLANES)))
     assert policy.shape == (1, 26)

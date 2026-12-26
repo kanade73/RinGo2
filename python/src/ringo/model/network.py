@@ -39,6 +39,8 @@ class RinGoNetwork(nn.Module):
             self.trunk = ResNetTrunk(channels, num_blocks, num_planes)
         elif arch == "transformer":
             self.trunk = TransformerTrunk(channels, num_heads, num_blocks, size)
+        elif arch == "transformer-d4":
+            self.trunk = TransformerTrunk(channels, num_heads, num_blocks, size, position="d4")
         else:
             raise ValueError(f"unknown arch! {arch}")
 
@@ -47,6 +49,7 @@ class RinGoNetwork(nn.Module):
 
         Args:
             x: encode_board の出力にバッチの軸を足したもの。(N, size, size, NUM_PLANES)
+            bias: スコアに足す相対位置バイアス。形状(H, L, L)。Noneなら足さない。
 
         Returns:
             policy: Policyのロジット。(N, size*size+1)
