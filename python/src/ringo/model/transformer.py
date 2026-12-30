@@ -4,6 +4,7 @@ import mlx.core as mx
 import mlx.nn as nn
 
 from ringo.model.features import NUM_PLANES
+from ringo.model.orbits import absolute_orbits, relative_orbits
 
 
 class Attention(nn.Module):
@@ -25,14 +26,36 @@ class Attention(nn.Module):
         self.value_proj = nn.Linear(dims, dims, bias=False)  # V
         self.out_proj = nn.Linear(dims, dims, bias=False)  # 各ヘッドの結果を混ぜてd次元に戻す
 
-    def __call__(self, x: mx.array) -> mx.array:
+    def __call__(self, x: mx.array, bias: mx.array | None = None) -> mx.array:
         """Attentionの呼び出し。
 
         Args:
             x: ブロックを通る入力。形状(N, L, d)
-
+            bias: スコアに足す相対位置バイアス。形状(H, L, L)。Noneなら足さない。
         Returns:
             Attentionの出力。形状(N, L, d)
+        """
+        N, L, _ = x.shape
+
+        def _split_heads(t: mx.array) -> mx.array:
+            """(N, L, d)を (N, H, L, dh)に分ける補助関数。"""
+            N, L, _ = t.shape
+            return t.reshape(N, L, self.num_heads, -1).transpose(0, 2, 1, 3)
+
+        v = _split_heads(self.value_proj(x))
+        out = self.attention_weights(x, bias) @ v
+        out = out.transpose(0, 2, 1, 3).reshape(N, L, -1)
+        return self.out_proj(out)
+
+    def attention_weights(self, x: mx.array, bias: mx.array | None = None) -> mx.array:
+        """参照確率を計算する。
+
+        Args:
+            x: ブロックを通る入力。形状(N, L, d)
+            bias: スコアに足す相対位置バイアス。形状(H, L, L)。Noneなら足さない。
+
+        Returns:
+            参照確率。形状(N, H, L, L)。最後の軸の和は1。
         """
         N, L, _ = x.shape
 
@@ -42,12 +65,10 @@ class Attention(nn.Module):
 
         q = _split_heads(self.query_proj(x))
         k = _split_heads(self.key_proj(x))
-        v = _split_heads(self.value_proj(x))
         scores = (q * self.head_dims**-0.5) @ k.swapaxes(-1, -2)  # (N, H, L, L)になる
-        weights = mx.softmax(scores, axis=-1)
-        out = weights @ v
-        out = out.transpose(0, 2, 1, 3).reshape(N, L, -1)
-        return self.out_proj(out)
+        if bias is not None:
+            scores += bias
+        return mx.softmax(scores, axis=-1)
 
 
 class TransformerBlock(nn.Module):
@@ -69,16 +90,17 @@ class TransformerBlock(nn.Module):
         self.linear1 = nn.Linear(dims, mlp_dims)
         self.linear2 = nn.Linear(mlp_dims, dims)
 
-    def __call__(self, x: mx.array) -> mx.array:
+    def __call__(self, x: mx.array, bias: mx.array | None = None) -> mx.array:
         """Transformerブロックの呼び出し。
 
         Args:
             x: ブロックを通る入力。形状(N, L, d)
+            bias: スコアに足す相対位置バイアス。形状(H, L, L)。Noneなら足さない。
 
         Returns:
             ブロックの出力。形状(N, L, d)
         """
-        x = x + self.attention(self.ln1(x))  # 正規化してからAttentionをかけて結果を足し戻す。
+        x = x + self.attention(self.ln1(x), bias)  # 正規化してからAttentionをかけて結果を足し戻す。
         y = self.ln2(x)
         y = self.linear1(y)
         y = nn.relu(y)
@@ -90,7 +112,12 @@ class TransformerTrunk(nn.Module):
     """RinGoNetworkでTransformer採用時のTrunkの実装。"""
 
     def __init__(
-        self, dims: int = 32, num_heads: int = 4, num_blocks: int = 4, size: int = 9
+        self,
+        dims: int = 32,
+        num_heads: int = 4,
+        num_blocks: int = 4,
+        size: int = 9,
+        position: str = "absolute",
     ) -> None:
         """TransformerTrunkの初期化。
 
@@ -99,10 +126,23 @@ class TransformerTrunk(nn.Module):
             num_heads: ヘッドの数。
             num_blocks: フロックの数。
             size: 盤のサイズ。
+            position: 絶対位置か相対位置かを表す。
         """
         super().__init__()
         self.stem = nn.Linear(NUM_PLANES, dims)
-        self.pos_embed = mx.zeros((size * size, dims))
+        self.position = position
+        if position == "absolute":
+            self.pos_embed = mx.zeros((size * size, dims))
+        elif position == "d4":
+            half = (size + 1) // 2
+            num_absolute = half * (half + 1) // 2
+            num_relative = size * (size + 1) // 2
+            self.orbit_embed = mx.zeros((num_absolute, dims))
+            self.rel_bias = mx.zeros((num_blocks, num_heads, num_relative))
+            self._abs_index = absolute_orbits(size)
+            self._rel_index = relative_orbits(size)
+        else:
+            raise ValueError(f"Unknown position! {position}")
         self.blocks = [TransformerBlock(dims, num_heads) for _ in range(num_blocks)]
         self.ln_final = nn.LayerNorm(dims)
 
@@ -118,8 +158,13 @@ class TransformerTrunk(nn.Module):
         N, H, W, _ = x.shape
         x = self.stem(x)  # (N, H, W, d)
         x = x.reshape(N, H * W, -1)  # (N, L, d)
-        x = x + self.pos_embed
-        for block in self.blocks:
-            x = block(x)
+        if self.position == "d4":
+            x = x + self.orbit_embed[self._abs_index]  # (L, d)
+            for i, block in enumerate(self.blocks):
+                x = block(x, self.rel_bias[i][:, self._rel_index])  # (H, L, L)
+        else:
+            x = x + self.pos_embed
+            for block in self.blocks:
+                x = block(x)
         x = self.ln_final(x)
         return x.reshape(N, H, W, -1)

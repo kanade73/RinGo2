@@ -55,7 +55,7 @@ curl -fL -o checkpoints/v1.0-transformer-gen20.safetensors "$base/v1.0-transform
 curl -fL -o checkpoints/v1.0-target-resnet-gen10.safetensors "$base/v1.0-target-resnet-gen10.safetensors"
 ```
 
-`eval=nn` でNNを評価器にし、`weights=` に重みのファイル、`arch=` にその重みのモデル（`resnet` か `transformer`、既定値は `resnet`）を指定します。次の例では、Transformer と ResNet を2局対戦させます。`ringo gtp` の `--player` にも同じ書き方が使えます。
+`eval=nn` でNNを評価器にし、`weights=` に重みのファイル、`arch=` にその重みのモデル（`resnet` 、 `transformer`、もしくは `transformer-d4` 既定値は `resnet`）を指定します。次の例では、Transformer と ResNet を2局対戦させます。`ringo gtp` の `--player` にも同じ書き方が使えます。
 
 ```sh
 uv run ringo match \
@@ -76,7 +76,7 @@ import mlx.core as mx
 from ringo.model.network import RinGoNetwork
 
 mx.random.seed(42)
-for arch in ("resnet", "transformer"):
+for arch in ("resnet", "transformer", "transformer-d4"):
     RinGoNetwork(arch=arch, size=9).save_weights(f"checkpoints/{arch}-init.safetensors")
 PY
 ```
@@ -86,6 +86,12 @@ PY
 ```sh
 scripts/selfplay_loop.sh checkpoints/resnet-init.safetensors resnet-example 10
 ARCH=transformer scripts/selfplay_loop.sh checkpoints/transformer-init.safetensors transformer-example 10
+```
+
+Transformerには2種類のものがあり、片方は #28 で実装された盤面を回転・鏡映しても対応する着手の評価が変わらない方式を使用することもできます。その場合は上のコマンドの `ARCH=...` より後を以下に変更します。
+
+```sh
+ARCH=transformer-d4 scripts/selfplay_loop.sh checkpoints/transformer-d4-init.safetensors transformer-d4-example 10
 ```
 
 ## 構成

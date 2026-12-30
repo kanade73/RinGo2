@@ -20,7 +20,11 @@ from ringo.train.train import train
 
 
 def make_evaluator(
-    name: str, seed: int | None, weights: str | None = None, arch: str | None = None
+    name: str,
+    seed: int | None,
+    weights: str | None = None,
+    arch: str | None = None,
+    size: int = 9,
 ) -> Evaluator:
     """名前から評価器を作る。
 
@@ -31,6 +35,7 @@ def make_evaluator(
         seed: 乱数のシード。``nn`` では重みの初期値に使う。
         weights: ``nn`` で読み込む重みのファイル (``save_weights`` の出力)。
         arch: ``nn`` のアーキテクチャ。``resnet`` か ``transformer``。既定は ``resnet``。
+        size: 盤のサイズ。``nn`` のネットワークに渡す。
 
     Returns:
         評価器。
@@ -47,14 +52,14 @@ def make_evaluator(
     if name == "nn":
         if seed is not None:
             mx.random.seed(seed)
-        network = RinGoNetwork(arch=arch or "resnet")
+        network = RinGoNetwork(arch=arch or "resnet", size=size)
         if weights is not None:
             network.load_weights(weights)
         return NNEvaluator(network)
     raise ValueError(f"unknown evaluator {name!r}")
 
 
-def make_player(spec: str, seed: int | None) -> Player:
+def make_player(spec: str, seed: int | None, size: int = 9) -> Player:
     """指定からプレイヤーを作る。
 
     指定は ``名前`` または ``名前:キー=値,キー=値``。
@@ -68,6 +73,7 @@ def make_player(spec: str, seed: int | None) -> Player:
     Args:
         spec: プレイヤーの指定。
         seed: 乱数のシード。
+        size: 盤のサイズ。``nn`` のネットワークに渡す。
 
     Returns:
         プレイヤー。
@@ -99,7 +105,11 @@ def make_player(spec: str, seed: int | None) -> Player:
             raise ValueError(f"eyes must be skip or keep, got {eyes!r}")
         player = MCTSPlayer(
             evaluator=make_evaluator(
-                options.get("eval", "dummy"), seed, options.get("weights"), options.get("arch")
+                options.get("eval", "dummy"),
+                seed,
+                options.get("weights"),
+                options.get("arch"),
+                size,
             ),
             num_simulations=int(options.get("sims", 1000)),
             c=float(options.get("c", 1.0)),
@@ -143,7 +153,7 @@ def cmd_gtp(args: argparse.Namespace) -> None:
     Args:
         args: コマンドライン引数。
     """
-    player = make_player(args.player, args.seed)
+    player = make_player(args.player, args.seed, args.size)
     GtpEngine(player, size=args.size, komi=args.komi).run()
 
 
@@ -154,8 +164,8 @@ def cmd_match(args: argparse.Namespace) -> None:
         args: コマンドライン引数。
     """
     seed_b = None if args.seed is None else args.seed + 1
-    a = make_player(args.a, args.seed)
-    b = make_player(args.b, seed_b)
+    a = make_player(args.a, args.seed, args.size)
+    b = make_player(args.b, seed_b, args.size)
 
     def report(i: int, record: GameRecord) -> None:
         color = "B" if record.a_is_black else "W"
@@ -212,7 +222,7 @@ def selfplay_one(
     Raises:
         ValueError: ``mcts`` 以外の指定。
     """
-    player = make_player(spec, seed)
+    player = make_player(spec, seed, size)
     if not isinstance(player, MCTSPlayer):
         raise ValueError(f"selfplay needs an mcts player, got {spec!r}")
     start = time.perf_counter()
@@ -234,7 +244,7 @@ def cmd_selfplay(args: argparse.Namespace) -> None:
     out = Path(args.out)
     if out.exists():
         raise FileExistsError(f"{out} already exists")
-    if not isinstance(make_player(args.player, args.seed), MCTSPlayer):
+    if not isinstance(make_player(args.player, args.seed, args.size), MCTSPlayer):
         raise ValueError(f"selfplay needs an mcts player, got {args.player!r}")
     out.parent.mkdir(parents=True, exist_ok=True)
     seeds = [None if args.seed is None else args.seed + i for i in range(args.games)]
@@ -388,7 +398,10 @@ def main(argv: list[str] | None = None) -> None:
     train_cmd.add_argument("--value-weight", type=float, default=1.0, help="weight for value loss")
     train_cmd.add_argument("--init", default=None, help="start from these weights")
     train_cmd.add_argument(
-        "--arch", choices=["resnet", "transformer"], default="resnet", help="network architecture"
+        "--arch",
+        choices=["resnet", "transformer", "transformer-d4"],
+        default="resnet",
+        help="network architecture",
     )
     train_cmd.add_argument("--seed", type=int, default=None)
     train_cmd.set_defaults(func=cmd_train)
