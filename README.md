@@ -180,6 +180,24 @@ uv run ringo analyze --run runs/transformer-d4 --arch transformer-d4 \
 
 JSONには重みと局面セットのSHA-256、モデル構成、解析設定、`schema_version`、`analysis_version` が含まれます。これらが一致し、JSONが完全で有効な場合は推論を省略します。新しい世代だけが追加された場合は既存世代を再利用し、重み・局面セット・解析設定・バージョンが変わった世代や破損したJSONは再解析します。
 
+### Attention の推移と盤面を可視化する (`ringo report`)
+
+`analyze` の出力から、ブラウザでオフライン閲覧できる単一の HTML を作ります。実験ごとに別の集計ディレクトリを使ってください。条件が異なる世代や古い形式の JSON が混ざっている場合は生成を中止します。
+
+```sh
+# 世代推移と全ヘッドの比較だけなら再推論は不要
+uv run ringo report --stats analysis/transformer-d4 --out analysis/trends.html
+
+# 上の局面セットのうち、指定した局面と世代の組み合わせだけ盤面も埋め込む
+uv run ringo report --stats analysis/transformer-d4 --out analysis/boards.html \
+  --run runs/transformer-d4 --positions data/analysis/positions.json \
+  --generation 0 --generation 10 --position opening --position middle
+```
+
+- 全ヘッドの表からセルを選ぶとそのヘッドの推移が表示されます。グラフを押すと比較する世代が変わります。平均の帯は全局面・交点の第1〜第3四分位数です。B1/H1 が JSON のブロック0・ヘッド0です。
+- 詳細には集計時と同じ重み・局面ファイルが必要です。世代の指定を省略すると最新世代、局面 ID の指定を省略すると先頭局面を使います。盤上を押すと、その交点からの参照先を表示します。座標は左下を A1 とし、列名は I を飛ばします。
+- HTML には指定した盤面とその全層の Attention が含まれます。4ブロック・4ヘッドで1世代1局面あたり9路で約0.53 MiB、19路で約10.6 MiB 増えます。詳細を絞るとファイルを小さく保てます。重みは埋め込みません。
+
 ## 構成
 
 ```text

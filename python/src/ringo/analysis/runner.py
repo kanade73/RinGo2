@@ -51,7 +51,7 @@ class GenerationResult:
     reused: bool
 
 
-def _sha256(path: Path) -> str:
+def file_sha256(path: Path) -> str:
     """ファイル内容のSHA-256を返す。"""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -152,7 +152,11 @@ def _cached_output_is_valid(
         return False
     if not isinstance(document, dict) or document.get("metadata") != metadata:
         return False
-    blocks = document.get("blocks")
+    return valid_blocks(document.get("blocks"), num_blocks, num_heads)
+
+
+def valid_blocks(blocks: object, num_blocks: int, num_heads: int) -> bool:
+    """世代別 JSON の全ブロック・ヘッドの統計構造を検証する。"""
     if not isinstance(blocks, list) or len(blocks) != num_blocks:
         return False
     for block_index, block in enumerate(blocks):
@@ -299,7 +303,7 @@ def analyze_run(
             generation,
             arch,
             positions,
-            _sha256(weights_path),
+            file_sha256(weights_path),
             model_config,
         )
         output_path = output_dir / f"gen-{generation}.json"
