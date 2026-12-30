@@ -14,6 +14,7 @@ def attention_entropy(attention: np.ndarray) -> np.ndarray:
     Returns:
         Attention Entropyの値。形状(N, H, L)。
     """
+    attention = np.asarray(attention, dtype=np.float64)
     safe_attention = np.where(attention == 0.0, 1.0, attention)
     p_log_p = attention * np.log(safe_attention)
     entropy = -p_log_p.sum(axis=-1)

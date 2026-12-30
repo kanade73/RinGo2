@@ -8,6 +8,9 @@ from pathlib import Path
 
 import mlx.core as mx
 
+from ringo.analysis.positions import load_fixed_positions
+from ringo.analysis.report import write_report
+from ringo.analysis.runner import analyze_run
 from ringo.engine.arena import GameRecord, elo_diff, run_match, wilson_interval
 from ringo.engine.evaluator import DummyEvaluator, Evaluator
 from ringo.engine.gtp import GtpEngine
@@ -330,6 +333,44 @@ def cmd_train(args: argparse.Namespace) -> None:
     print(f"best validation loss {best:.4f}, saved to {out}")
 
 
+def cmd_analyze(args: argparse.Namespace) -> None:
+    """固定局面セットに対する世代別Transformer Attention統計を保存する。
+
+    Args:
+        args: コマンドライン引数。
+    """
+    positions = load_fixed_positions(args.positions)
+    results = analyze_run(
+        args.run,
+        args.arch,
+        positions,
+        args.out,
+        channels=args.channels,
+        num_blocks=args.blocks,
+        num_heads=args.heads,
+        batch_size=args.batch_size,
+    )
+    for result in results:
+        action = "reused" if result.reused else "wrote"
+        print(f"{action} {result.path}")
+
+
+def cmd_report(args: argparse.Namespace) -> None:
+    """世代ごとの集計と任意の局面詳細を単一 HTML に出力する。"""
+    try:
+        write_report(
+            Path(args.stats),
+            Path(args.out),
+            run=args.run,
+            positions=args.positions,
+            generations=args.generation,
+            ids=args.position,
+        )
+    except (ValueError, OSError) as error:
+        raise SystemExit(f"ringo report: {error}") from error
+    print(f"wrote {args.out}")
+
+
 def main(argv: list[str] | None = None) -> None:
     """エントリポイント。
 
@@ -405,6 +446,40 @@ def main(argv: list[str] | None = None) -> None:
     )
     train_cmd.add_argument("--seed", type=int, default=None)
     train_cmd.set_defaults(func=cmd_train)
+
+    analyze = sub.add_parser(
+        "analyze", help="summarize Transformer attention over fixed positions by generation"
+    )
+    analyze.add_argument("--run", required=True, help="directory containing gen-N.safetensors")
+    analyze.add_argument(
+        "--arch",
+        required=True,
+        choices=["transformer", "transformer-d4"],
+        help="architecture used by the generation weights",
+    )
+    analyze.add_argument("--positions", required=True, help="fixed-position set JSON")
+    analyze.add_argument("--out", required=True, help="directory for gen-N.json output")
+    analyze.add_argument("--channels", type=positive_int, default=32)
+    analyze.add_argument("--blocks", type=positive_int, default=4)
+    analyze.add_argument("--heads", type=positive_int, default=4)
+    analyze.add_argument("--batch-size", type=positive_int, default=1)
+    analyze.set_defaults(func=cmd_analyze)
+
+    report = sub.add_parser("report", help="build an offline attention report")
+    report.add_argument("--stats", required=True, help="directory of gen-N.json from analyze")
+    report.add_argument("--out", required=True, help="output HTML file")
+    report.add_argument("--run", type=Path, help="weights directory for board inspection")
+    report.add_argument("--positions", type=Path, help="original fixed positions JSON")
+    report.add_argument(
+        "--generation",
+        action="append",
+        type=int,
+        help="embed boards for generation (repeatable, default latest)",
+    )
+    report.add_argument(
+        "--position", action="append", help="embed position ID (repeatable, default first)"
+    )
+    report.set_defaults(func=cmd_report)
 
     args = parser.parse_args(argv)
     args.func(args)

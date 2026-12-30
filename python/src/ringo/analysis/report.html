@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RinGo2 · Attention の解析</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f4f3;
+      color: #173434;
+      font:
+        14px/1.55 system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      width: min(1180px, 96%);
+      margin: auto;
+      padding: 22px 0 50px;
+    }
+    header,
+    .line,
+    .controls,
+    .key {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header,
+    .line {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 25px;
+      letter-spacing: -0.6px;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    small,
+    label,
+    .hint,
+    footer {
+      color: #506867;
+      font-size: 12px;
+    }
+    b {
+      font-weight: 650;
+    }
+    strong {
+      color: #007663;
+    }
+    .brand {
+      font-size: 13px;
+      letter-spacing: 2px;
+      font-weight: 750;
+      color: #007663;
+    }
+    .controls,
+    article {
+      background: white;
+      border: 1px solid #dae4df;
+      border-radius: 15px;
+      padding: 19px;
+      min-width: 0;
+    }
+    .controls {
+      margin: 18px 0 14px;
+      padding: 12px 18px;
+      gap: 10px;
+    }
+    select,
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      background: white;
+      border: 1px solid #cddad7;
+      border-radius: 7px;
+      padding: 7px;
+    }
+    select {
+      display: block;
+      font-size: 14px;
+      color: #143332;
+      max-width: 100%;
+      margin-top: 3px;
+    }
+    button:hover,
+    select:hover {
+      border-color: #008974;
+    }
+    .controls label {
+      flex: auto;
+    }
+    .controls select {
+      width: 100%;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1.85fr 1fr;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    #plot {
+      width: 100%;
+      display: block;
+      overflow: visible;
+      margin: 8px 0;
+      cursor: crosshair;
+    }
+    svg text {
+      font: 12px system-ui;
+      fill: #506867;
+    }
+    .key {
+      font-size: 12px;
+      color: #486261;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      margin-right: 5px;
+    }
+    #matrix {
+      display: grid;
+      gap: 5px;
+      text-align: center;
+      align-items: center;
+      margin: 15px 0 10px;
+      overflow-x: auto;
+      padding: 3px;
+      font-size: 12px;
+    }
+    #matrix button {
+      padding: 12px 2px;
+      min-width: 52px;
+      border: 0;
+      font-size: 13px;
+    }
+    button[aria-pressed="true"] {
+      outline: 2px solid #d96822;
+      outline-offset: 1px;
+      font-weight: bold;
+    }
+    #stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+      gap: 8px;
+      margin-top: 13px;
+    }
+    #stats div {
+      padding: 8px;
+      background: #f3f7f6;
+      border-radius: 8px;
+    }
+    #stats b {
+      display: block;
+      font-size: 15px;
+    }
+    #boardArea {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 25px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    #board {
+      width: 100%;
+      max-width: 540px;
+      display: block;
+      margin: auto;
+    }
+    #board g {
+      cursor: pointer;
+    }
+    #board g:hover rect,
+    #board g:focus rect {
+      stroke: #e86514;
+      stroke-width: 2;
+    }
+    #ranking button {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      gap: 12px;
+      border: none;
+      padding: 6px 2px;
+    }
+    #ranking span {
+      width: 40px;
+    }
+    #ranking i {
+      flex: 1;
+      background: #eef2f0;
+      height: 8px;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    #ranking em {
+      height: 100%;
+      display: block;
+      background: #008575;
+    }
+    #ranking b {
+      min-width: 76px;
+      text-align: right;
+    }
+    #source {
+      font-size: 23px;
+      margin: 8px 0;
+    }
+    #legend {
+      height: 9px;
+      border-radius: 8px;
+      margin-top: 14px;
+    }
+    #detail label {
+      max-width: 100%;
+    }
+    footer {
+      margin-top: 16px;
+      overflow-wrap: anywhere;
+    }
+    summary {
+      cursor: pointer;
+    }
+    #readout {
+      font-size: 14px;
+    }
+    @media (max-width: 850px) {
+      .grid,
+      #boardArea {
+        grid-template-columns: 1fr;
+      }
+      article {
+        padding: 14px;
+      }
+      h1 {
+        font-size: 21px;
+      }
+      .controls {
+        padding: 10px;
+      }
+      .controls label {
+        min-width: 28%;
+      }
+      #stats {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <div class="brand">RinGo2　/　ATTENTION</div>
+        <h1>世代ごとのヘッド解析</h1>
+      </div>
+      <div id="meta"></div>
+    </header>
+    <div class="controls">
+      <label>指標<select id="metric"></select></label><label>集計<select id="stat"></select></label>
+      <label>世代<select id="gen"></select></label
+      ><label>ブロック<select id="block"></select></label
+      ><label>ヘッド<select id="head"></select></label>
+    </div>
+    <div class="grid">
+      <article>
+        <div class="line">
+          <h2 id="chartTitle"></h2>
+          <strong id="readout"></strong>
+        </div>
+        <svg id="plot" role="img" aria-label="横軸は世代。クリックで世代を選択"></svg>
+        <div class="key" id="chartKey"></div>
+        <p class="hint" id="hint"></p>
+        <div id="stats"></div>
+      </article>
+      <article>
+        <div class="line">
+          <h2>全ヘッド</h2>
+          <small id="matrixTitle"></small>
+        </div>
+        <div id="matrix"></div>
+        <p class="hint">セルを押すと追跡するヘッドが変わります。色の範囲は全世代で共通です。</p>
+        <div id="legend"></div>
+        <div class="line hint" id="limits"></div>
+      </article>
+    </div>
+    <article id="detail" hidden>
+      <div class="line">
+        <h2>盤上の参照先</h2>
+        <div class="key">
+          <label>詳細のある世代<select id="boardGen"></select></label
+          ><label>局面<select id="position"></select></label>
+        </div>
+      </div>
+      <p id="missing" class="hint"></p>
+      <div id="boardArea">
+        <div>
+          <svg id="board" aria-label="参照元を選ぶ碁盤"></svg>
+          <p class="hint">
+            交点を押して参照元を変更。橙枠が参照元、緑の濃さはその行の最大確率に対する比率です。石は実際の盤面を示します。
+          </p>
+        </div>
+        <div>
+          <small id="boardInfo"></small>
+          <h2 id="source"></h2>
+          <p id="rowStats"></p>
+          <hr style="border: 0; border-top: 1px solid #dae4df; margin: 18px 0" />
+          <div class="line"><b>参照先 上位5点</b><small>行内の確率</small></div>
+          <div id="ranking"></div>
+          <p class="hint">参照先を押すと、その点を新しい参照元にします。</p>
+        </div>
+      </div>
+    </article>
+    <footer>
+      <details>
+        <summary>集計方法と解析条件</summary>
+        <p>
+          各ブロック・ヘッドで局面と交点を等重みで集計。分散は
+          ddof=0。局面内分散は各局面の交点間分散の平均、局面間分散は局面平均の分散。η²
+          は全分散に占める局面間分散の割合で、全分散が0なら未定義（—）。欠測区間は補間しません。表示番号は
+          B1/H1 始まりで、JSON の index は0始まりです。
+        </p>
+        <p id="hash"></p>
+      </details>
+    </footer>
+  </main>
+  <script type="application/json" id="data">
+    <!--DATA-->
+  </script>
+  <script>
+    "use strict";
+    const $ = (id) => document.getElementById(id);
+    const { series, details } = JSON.parse($("data").textContent);
+    const meta = series[0].metadata,
+      { blocks: B, heads: H } = meta.model_config,
+      S = meta.board_size,
+      L = S * S;
+    const metrics = {
+      effective_size: [
+        "有効参照点数",
+        "各交点で exp(エントロピー) を求めて集計。均等に参照した場合の点数に相当します。",
+      ],
+      entropy: ["エントロピー", "自然対数で計算。小さいほど参照先が集中します。"],
+      self_mass: ["自己参照率", "参照元と同じ交点に割り当てた確率。"],
+      local_mass: ["近傍への集中率", "自分を除く縦・横・斜めの隣接点に割り当てた確率の合計。"],
+      excess_local_mass: [
+        "近傍の超過分",
+        "自己参照率を保ち、残りを一様に配ったときの近傍確率との差。",
+      ],
+    };
+    const stats = {
+      mean: "平均",
+      std: "標準偏差",
+      p05: "5%点",
+      p25: "25%点",
+      p50: "中央値",
+      p75: "75%点",
+      p95: "95%点",
+      within_var: "局面内分散",
+      between_var: "局面間分散",
+      eta_sq: "相関比 η²",
+    };
+    const range = (n) => Array.from({ length: n }, (_, i) => i);
+    const options = (id, entries) =>
+      $(id).replaceChildren(...entries.map(([v, k]) => new Option(k, v)));
+    const generations = series.map((s) => s.metadata.generation);
+    options(
+      "metric",
+      Object.entries(metrics).map(([v, [k]]) => [v, k]),
+    );
+    options("stat", Object.entries(stats));
+    options(
+      "gen",
+      generations.map((g) => [g, "第" + g + "世代"]),
+    );
+    options(
+      "block",
+      range(B).map((i) => [i, "B" + (i + 1)]),
+    );
+    options(
+      "head",
+      range(H).map((i) => [i, "H" + (i + 1)]),
+    );
+    $("gen").value = generations.at(-1);
+    $("meta").textContent = [
+      meta.arch,
+      S + "路",
+      meta.position_count + "局面",
+      series.length + "世代分",
+    ].join("　 /　 ");
+    const boardGens = [...new Set(details.map((d) => d.generation))];
+    options(
+      "position",
+      [...new Set(details.map((d) => d.id))].map((id) => [id, id]),
+    );
+    $("detail").hidden = !details.length;
+    const pct = (n) => (100 * n).toFixed(2) + "%";
+    function fmt(n) {
+      if (n == null) return "—";
+      if (n !== 0 && Math.abs(n) < 0.001) return n.toExponential(1);
+      return String(+n.toFixed(3));
+    }
+    const color = (t) => "hsl(170 51% " + (96 - 73 * t) + "%)";
+    function chart(vals, i) {
+      const svg = $("plot"),
+        w = Math.max(310, svg.clientWidth),
+        height = 238,
+        left = 66,
+        right = w - 20;
+      svg.setAttribute("viewBox", "0 0 " + w + " " + height);
+      const band = $("stat").value === "mean";
+      const numbers = vals
+        .flatMap((v) => (band ? [v.y, v.lo, v.hi] : [v.y]))
+        .filter((n) => n != null);
+      let lo = numbers.length ? Math.min(...numbers) : 0,
+        hi = numbers.length ? Math.max(...numbers) : 1;
+      if (lo === hi) {
+        lo -= 0.5;
+        hi += 0.5;
+      }
+      const x = (g) =>
+        generations.length === 1
+          ? (left + right) / 2
+          : left + ((right - left) * (g - generations[0])) / (generations.at(-1) - generations[0]);
+      const y = (v) => 200 - (180 * (v - lo)) / (hi - lo);
+      let html = range(5)
+        .map(
+          (j) =>
+            '<path stroke="#e2eae7" d="M' +
+            left +
+            " " +
+            (20 + 45 * j) +
+            "H" +
+            right +
+            '"/><text x="' +
+            (left - 8) +
+            '" y="' +
+            (24 + 45 * j) +
+            '" text-anchor="end">' +
+            fmt(hi - (j * (hi - lo)) / 4) +
+            "</text>",
+        )
+        .join("");
+      const step = Math.max(1, Math.ceil((vals.length * 38) / (right - left)));
+      let last = -Infinity;
+      for (const [j, v] of vals.entries()) {
+        const a = x(v.g),
+          p = vals[j - 1];
+        if (j % step === 0 && a - last >= 32) {
+          html += '<text x="' + a + '" y="224" text-anchor="middle">' + v.g + "</text>";
+          last = a;
+        }
+        if (!p || p.g + 1 !== v.g || p.y == null || v.y == null) continue;
+        const b = x(p.g);
+        if (band)
+          html +=
+            '<polygon fill="#d4eee7" points="' +
+            [
+              [b, y(p.lo)],
+              [a, y(v.lo)],
+              [a, y(v.hi)],
+              [b, y(p.hi)],
+            ].join(" ") +
+            '"/>';
+        html +=
+          '<path stroke="#007466" stroke-width="2.5" d="M' +
+          b +
+          " " +
+          y(p.y) +
+          "L" +
+          a +
+          " " +
+          y(v.y) +
+          '"/>';
+      }
+      html += '<path stroke="#d76825" stroke-dasharray="4 4" d="M' + x(vals[i].g) + ' 14V205"/>';
+      for (const [j, v] of vals.entries())
+        if (v.y != null)
+          html +=
+            '<circle cx="' +
+            x(v.g) +
+            '" cy="' +
+            y(v.y) +
+            '" r="' +
+            (i === j ? 5 : 3) +
+            '" fill="' +
+            (i === j ? "#d76825" : "#007466") +
+            '"><title>第' +
+            v.g +
+            "世代　" +
+            fmt(v.y) +
+            "</title></circle>";
+      svg.innerHTML = html;
+      svg.onclick = (e) => {
+        const px =
+          ((e.clientX - svg.getBoundingClientRect().left) * w) / svg.getBoundingClientRect().width;
+        $("gen").value = generations.reduce((a, b) =>
+          Math.abs(x(a) - px) < Math.abs(x(b) - px) ? a : b,
+        );
+        render();
+      };
+      $("chartKey").innerHTML =
+        '<span><i class="dot" style="background:#007466"></i>' +
+        stats[$("stat").value] +
+        "</span>" +
+        (band ? '<span><i class="dot" style="background:#d4eee7"></i>25–75%点</span>' : "") +
+        "<small>横軸は世代。クリックで選択</small>";
+    }
+    function render() {
+      const b = +$("block").value,
+        h = +$("head").value,
+        g = +$("gen").value,
+        i = generations.indexOf(g);
+      const metric = $("metric").value,
+        stat = $("stat").value,
+        doc = series[i];
+      const get = (d, j, k) => d.blocks[j].heads[k].metrics[metric];
+      const label = "B" + (b + 1) + " / H" + (h + 1);
+      $("chartTitle").textContent = label + "　" + metrics[metric][0];
+      $("hint").textContent = metrics[metric][1];
+      $("readout").textContent = "第" + g + "世代　" + fmt(get(doc, b, h)[stat]);
+      $("hash").textContent =
+        "解析 v" +
+        meta.analysis_version +
+        " ／ 局面 SHA-256 " +
+        meta.positions_sha256 +
+        " ／ 第" +
+        g +
+        "世代の重み SHA-256 " +
+        doc.metadata.weights_sha256;
+      chart(
+        series.map((d, j) => {
+          const v = get(d, b, h);
+          return { g: generations[j], y: v[stat], lo: v.p25, hi: v.p75 };
+        }),
+        i,
+      );
+      $("stats").innerHTML = Object.entries(get(doc, b, h))
+        .map(([k, v]) => "<div><small>" + stats[k] + "</small><b>" + fmt(v) + "</b></div>")
+        .join("");
+      const matrix = $("matrix");
+      matrix.replaceChildren();
+      matrix.style.gridTemplateColumns = "30px repeat(" + H + ",minmax(53px,1fr))";
+      $("matrixTitle").textContent = "第" + g + "世代 · " + stats[stat];
+      let lo = Infinity,
+        hi = -Infinity;
+      for (const d of series)
+        for (const block of d.blocks)
+          for (const head of block.heads) {
+            const n = head.metrics[metric][stat];
+            if (n != null) {
+              lo = Math.min(lo, n);
+              hi = Math.max(hi, n);
+            }
+          }
+      const add = (t) => {
+        const el = document.createElement("span");
+        el.textContent = t;
+        matrix.append(el);
+      };
+      add("");
+      for (let k = 0; k < H; k++) add("H" + (k + 1));
+      for (let j = 0; j < B; j++) {
+        add("B" + (j + 1));
+        for (let k = 0; k < H; k++) {
+          const n = get(doc, j, k)[stat],
+            t = lo === hi ? 0.5 : (n - lo) / (hi - lo);
+          const el = document.createElement("button");
+          el.textContent = fmt(n);
+          el.title = "B" + (j + 1) + " / H" + (k + 1) + "  " + (n ?? "未定義");
+          el.setAttribute("aria-pressed", String(b === j && h === k));
+          el.style.background = n == null ? "#eee" : color(t);
+          if (n != null && t > 0.65) el.style.color = "#fff";
+          el.onclick = () => {
+            $("block").value = j;
+            $("head").value = k;
+            render();
+          };
+          matrix.append(el);
+        }
+      }
+      $("legend").style.background =
+        lo === hi ? color(0.5) : "linear-gradient(to right," + color(0) + "," + color(1) + ")";
+      $("limits").innerHTML =
+        hi < lo ? "すべて未定義" : "<span>" + fmt(lo) + "</span><span>" + fmt(hi) + "</span>";
+      if (!details.length) return;
+      options(
+        "boardGen",
+        [
+          boardGens.includes(g) ? null : ["", "選択してください"],
+          ...boardGens.map((n) => [n, "第" + n + "世代"]),
+        ].filter(Boolean),
+      );
+      $("boardGen").value = boardGens.includes(g) ? g : "";
+      const d = details.find((d) => d.id === $("position").value && d.generation === g);
+      $("missing").textContent = d
+        ? ""
+        : "第" + g + "世代は集計のみです。詳細のある世代を選択してください。";
+      $("boardArea").style.display = d ? "grid" : "none";
+      if (d) drawBoard(d, b, h, label);
+    }
+    let source = Math.floor(S / 2) * S + Math.floor(S / 2),
+      lastLayer = null,
+      layer;
+    const coord = (i) => "ABCDEFGHJKLMNOPQRST"[i % S] + (S - Math.floor(i / S));
+    function drawBoard(d, b, h, label) {
+      if (lastLayer !== d.layers[b]) {
+        lastLayer = d.layers[b];
+        const bytes = Uint8Array.from(atob(lastLayer), (c) => c.charCodeAt(0));
+        layer = new DataView(bytes.buffer);
+      }
+      const row = range(L).map((j) => layer.getFloat32(4 * ((h * L + source) * L + j), true));
+      const max = Math.max(...row),
+        x = (i) => i % S,
+        y = (i) => Math.floor(i / S);
+      const local = row.reduce(
+        (s, p, i) =>
+          s + (Math.max(Math.abs(x(i) - x(source)), Math.abs(y(i) - y(source))) === 1 ? p : 0),
+        0,
+      );
+      const count = Math.exp(-row.reduce((s, p) => s + (p ? p * Math.log(p) : 0), 0));
+      const board = $("board"),
+        size = 36 * S;
+      board.setAttribute("viewBox", "-24 -22 " + (size + 30) + " " + (size + 29));
+      let html = "";
+      for (const j of range(S)) {
+        const c = 18 + j * 36;
+        html +=
+          '<text x="' +
+          c +
+          '" y="-6" text-anchor="middle">' +
+          coord(j)[0] +
+          '</text><text x="-7" y="' +
+          (c + 4) +
+          '" text-anchor="end">' +
+          (S - j) +
+          "</text>";
+      }
+      for (const i of range(L)) {
+        const r = d.stones[i],
+          cx = x(i) * 36,
+          cy = y(i) * 36,
+          v = row[i] / max;
+        const name = coord(i) + " " + pct(row[i]);
+        html +=
+          '<g role="button" aria-label="' +
+          name +
+          '" tabindex="0" transform="translate(' +
+          cx +
+          " " +
+          cy +
+          ')"><title>' +
+          name +
+          '</title><rect x="1" y="1" width="34" height="34" rx="4" fill="' +
+          color(v) +
+          '" stroke="' +
+          (source === i ? "#eb711c" : "none") +
+          '" stroke-width="3"/>';
+        html +=
+          '<path stroke="' +
+          (v > 0.65 ? "#fff" : "#173434") +
+          '" opacity=".25" d="M' +
+          (x(i) ? 0 : 18) +
+          " 18H" +
+          (x(i) === S - 1 ? 18 : 36) +
+          "M18 " +
+          (y(i) ? 0 : 18) +
+          "V" +
+          (y(i) === S - 1 ? 18 : 36) +
+          '"/>';
+        if (r)
+          html +=
+            '<circle cx="18" cy="18" r="10.5" fill="' +
+            (r === 1 ? "#14212b" : "white") +
+            '" stroke="#40524d"/>';
+        html += "</g>";
+      }
+      board.innerHTML = html;
+      const select = (i) => {
+        source = i;
+        drawBoard(d, b, h, label);
+      };
+      board.querySelectorAll("g").forEach((el, i) => {
+        el.onclick = () => select(i);
+        el.onkeydown = (e) => {
+          if (["Enter", " "].includes(e.key)) {
+            e.preventDefault();
+            select(i);
+            board.querySelectorAll("g")[i].focus();
+          }
+        };
+      });
+      $("boardInfo").textContent =
+        label + "　/　第" + d.generation + "世代　/　" + (d.black ? "黒番" : "白番");
+      $("source").textContent = coord(source) + " からの参照";
+      $("rowStats").textContent =
+        "自己 " +
+        pct(row[source]) +
+        "　近傍 " +
+        pct(local) +
+        "　有効参照 " +
+        count.toFixed(2) +
+        " 点";
+      $("ranking").replaceChildren();
+      for (const i of range(L)
+        .sort((a, b) => row[b] - row[a])
+        .slice(0, 5)) {
+        const el = document.createElement("button");
+        el.innerHTML =
+          "<span>" +
+          coord(i) +
+          '</span><i><em style="width:' +
+          pct(row[i] / max) +
+          '"></em></i><b>' +
+          pct(row[i]) +
+          "</b>";
+        el.onclick = () => select(i);
+        $("ranking").append(el);
+      }
+    }
+    for (const id of ["gen", "block", "head", "metric", "stat", "position"])
+      $(id).onchange = render;
+    $("boardGen").onchange = () => {
+      if ($("boardGen").value !== "") {
+        $("gen").value = $("boardGen").value;
+        render();
+      }
+    };
+    window.addEventListener("resize", render);
+    render();
+  </script>
+</html>
